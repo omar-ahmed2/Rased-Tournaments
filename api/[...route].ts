@@ -278,6 +278,11 @@ create table if not exists match_events (
   created_at timestamptz not null default now()
 );
 
+alter table match_events drop constraint if exists match_events_type_check;
+alter table match_events add constraint match_events_type_check check (type in (
+  'goal', 'assist', 'defense', 'save', 'penalty_save',
+  'penalty_miss', 'own_goal', 'conceded', 'penalty_goal'));
+
 create index if not exists match_events_match_idx on match_events (match_id, created_at);
 create index if not exists match_events_player_idx on match_events (player_id);
 
@@ -819,13 +824,14 @@ async function handleLeaderboard(req: any, res: any) {
 
   const gamesByPlayer = new Map<string, Set<string>>();
   const statMap = new Map<string, any>();
+  const savesByMatch = new Map<string, number>();
   for (const ev of events) {
     if (!ev.player_id) continue;
     if (!gamesByPlayer.has(ev.player_id)) gamesByPlayer.set(ev.player_id, new Set());
     gamesByPlayer.get(ev.player_id)!.add(ev.match_id);
     const st = statMap.get(ev.player_id) || {
       goals: 0, assists: 0, defense: 0, saves: 0, penalty_saves: 0,
-      penalty_miss: 0, own_goal: 0, conceded: 0,
+      penalty_miss: 0, own_goal: 0, conceded: 0, penalty_goal: 0,
     };
     const TYPE_TO_STAT: Record<string, string> = {
       goal: "goals",
@@ -836,10 +842,33 @@ async function handleLeaderboard(req: any, res: any) {
       penalty_miss: "penalty_miss",
       own_goal: "own_goal",
       conceded: "conceded",
+      penalty_goal: "penalty_goal",
     };
     const statKey = TYPE_TO_STAT[ev.type];
     if (statKey) st[statKey] += 1;
+    // جون من ضربة جزاء هو جون واحد: بيتحسب في عمود الجزاء وفي الأهداف كمان، مرة واحدة.
+    if (ev.type === "penalty_goal") st.goals += 1;
+    if (ev.type === "save") {
+      const k = `${ev.player_id}|${ev.match_id}`;
+      savesByMatch.set(k, (savesByMatch.get(k) || 0) + 1);
+    }
     statMap.set(ev.player_id, st);
+  }
+
+  // شباك نظيفة: حارس ماسك ماتش خلص وفريقه مخدش فيه ولا جون.
+  const cleanSheetMap = new Map<string, number>();
+  for (const m of finished) {
+    const sa = Number(m.score_a) || 0;
+    const sb = Number(m.score_b) || 0;
+    for (const p of players) {
+      const saves = savesByMatch.get(`${p.id}|${m.id}`) || 0;
+      if (saves <= 0) continue;
+      const isA = p.team_id === m.team_a_id;
+      const isB = p.team_id === m.team_b_id;
+      if (!isA && !isB) continue;
+      const conceded = isA ? sb : sa;
+      if (conceded === 0) cleanSheetMap.set(p.id, (cleanSheetMap.get(p.id) || 0) + 1);
+    }
   }
 
   const ratingOf = (st: any, games: number) => {
@@ -853,12 +882,12 @@ async function handleLeaderboard(req: any, res: any) {
   const playerRows = players.map((p: any) => {
     const st = statMap.get(p.id) || {
       goals: 0, assists: 0, defense: 0, saves: 0, penalty_saves: 0,
-      penalty_miss: 0, own_goal: 0, conceded: 0,
+      penalty_miss: 0, own_goal: 0, conceded: 0, penalty_goal: 0,
     };
     const games = gamesByPlayer.get(p.id)?.size ?? 0;
     return {
       id: p.id, name: p.name, teamId: p.team_id, teamName: p.team_name,
-      games, ...st, rating: ratingOf(st, games),
+      games, ...st, clean_sheet: cleanSheetMap.get(p.id) || 0, rating: ratingOf(st, games),
     };
   });
 

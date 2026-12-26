@@ -54,9 +54,11 @@ const PLAYER_FILTERS = [
   ["defense", "دفاع"],
   ["saves", "تصدي"],
   ["penalty_saves", "تصدي جزاء"],
+  ["penalty_goal", "جون من جزاء"],
   ["penalty_miss", "ضياع جزاء"],
   ["own_goal", "هدف عكسي"],
   ["conceded", "استقبل هدف"],
+  ["clean_sheet", "شباك نظيفة"],
 ] as const;
 
 export default function Leaderboard() {
