@@ -343,8 +343,12 @@ async function handleAdminUsers(req: any, res: any) {
 
   if (req.method === "GET") {
     const rows = await sql(
-      `select id, email, username, full_name, role, disabled, must_change_password, created_at
-         from app_users order by created_at asc`
+      `select u.id, u.email, u.username, u.full_name, u.role, u.disabled, u.created_at,
+              (select count(*)::int from matches m where m.created_by = u.id) as matches_count,
+              coalesce((select json_agg(json_build_object('id', t.id, 'name', t.name) order by t.name)
+                          from memberships mb join tournaments t on t.id = mb.tournament_id
+                         where mb.user_id = u.id), '[]'::json) as tournaments
+         from app_users u order by u.created_at asc`
     );
     return res.status(200).json({ users: rows });
   }
@@ -356,15 +360,46 @@ async function handleAdminUsers(req: any, res: any) {
     const username = body.username ? String(body.username).trim().toLowerCase() : null;
     const password = String(body.password || "");
     const role = body.role === "admin" ? "admin" : "user";
+    const memberIds: string[] = Array.isArray(body.tournamentIds) ? body.tournamentIds.map(String) : [];
     if (!email || !fullName || password.length < 6) return res.status(400).json({ error: "missing_fields" });
+
     const passwordHash = await hashPassword(password);
     const created = await sqlOne(
       `insert into app_users (email, username, full_name, role, password_hash, must_change_password)
        values ($1, $2, $3, $4, $5, true)
-       returning id, email, username, full_name, role, disabled, must_change_password, created_at`,
+       returning id, email, username, full_name, role, disabled, created_at`,
       [email, username, fullName, role, passwordHash]
     );
+    for (const tid of memberIds) {
+      await sql(`insert into memberships (user_id, tournament_id, added_by) values ($1, $2, $3) on conflict do nothing`, [
+        created!.id,
+        tid,
+        admin.id,
+      ]);
+    }
     return res.status(201).json({ user: created });
+  }
+
+  if (req.method === "PATCH") {
+    const body = readBody(req);
+    const id = String(body.id || "");
+    if (!id) return res.status(400).json({ error: "missing_fields" });
+    if (typeof body.disabled === "boolean") {
+      await sql(`update app_users set disabled = $2 where id = $1 and id <> $3`, [id, body.disabled, admin.id]);
+      if (body.disabled) await sql(`delete from sessions where user_id = $1`, [id]);
+    }
+    if (body.password) {
+      const pw = String(body.password);
+      if (pw.length < 6) return res.status(400).json({ error: "weak_password" });
+      const passwordHash = await hashPassword(pw);
+      await sql(`update app_users set password_hash = $2, must_change_password = true where id = $1`, [id, passwordHash]);
+      await sql(`delete from sessions where user_id = $1`, [id]);
+    }
+    const updated = await sqlOne(
+      `select id, email, username, full_name, role, disabled, created_at from app_users where id = $1`,
+      [id]
+    );
+    return res.status(200).json({ user: updated });
   }
 
   return res.status(405).json({ error: "method_not_allowed" });
@@ -373,28 +408,29 @@ async function handleAdminUsers(req: any, res: any) {
 async function handleTournaments(req: any, res: any) {
   const user = await requireUser(req, res);
   if (!user) return;
+  const isAdmin = user.role === "admin";
+
+  const selectList = `select t.id, t.name, t.status, t.pitches, t.created_at,
+              (select count(*)::int from teams te where te.tournament_id = t.id) as teams_count,
+              (select count(*)::int from matches m where m.tournament_id = t.id) as matches_count,
+              (select count(*)::int from memberships mb where mb.tournament_id = t.id) as members_count,
+              coalesce((select json_agg(json_build_object('id', u.id, 'name', u.full_name) order by u.full_name)
+                          from memberships mb join app_users u on u.id = mb.user_id
+                         where mb.tournament_id = t.id), '[]'::json) as members
+         from tournaments t`;
 
   if (req.method === "GET") {
-    const rows =
-      user.role === "admin"
-        ? await sql(
-            `select t.id, t.name, t.status, t.pitches, t.created_at,
-                    (select count(*)::int from memberships m where m.tournament_id = t.id) as members
-               from tournaments t order by t.created_at desc`
-          )
-        : await sql(
-            `select t.id, t.name, t.status, t.pitches, t.created_at,
-                    (select count(*)::int from memberships m where m.tournament_id = t.id) as members
-               from tournaments t
-               join memberships m on m.tournament_id = t.id and m.user_id = $1
-              order by t.created_at desc`,
-            [user.id]
-          );
-    return res.status(200).json({ tournaments: rows, scope: user.role === "admin" ? "all" : "member" });
+    const rows = isAdmin
+      ? await sql(`${selectList} order by t.created_at desc`)
+      : await sql(
+          `${selectList} join memberships m on m.tournament_id = t.id and m.user_id = $1 order by t.created_at desc`,
+          [user.id]
+        );
+    return res.status(200).json({ tournaments: rows, scope: isAdmin ? "all" : "member" });
   }
 
   if (req.method === "POST") {
-    if (user.role !== "admin") return res.status(403).json({ error: "forbidden" });
+    if (!isAdmin) return res.status(403).json({ error: "forbidden" });
     const body = readBody(req);
     const name = String(body.name || "").trim();
     const pitches: string[] = Array.isArray(body.pitches)
@@ -418,6 +454,58 @@ async function handleTournaments(req: any, res: any) {
     return res.status(201).json({ tournament: t });
   }
 
+  if (req.method === "PATCH") {
+    if (!isAdmin) return res.status(403).json({ error: "forbidden" });
+    const body = readBody(req);
+    const id = String(body.id || "");
+    if (!id) return res.status(400).json({ error: "missing_fields" });
+    if (body.status && ["draft", "active", "ended"].includes(String(body.status))) {
+      await sql(`update tournaments set status = $2 where id = $1`, [id, body.status]);
+    }
+    if (Array.isArray(body.addMemberIds)) {
+      for (const uid of body.addMemberIds.map(String)) {
+        await sql(`insert into memberships (user_id, tournament_id, added_by) values ($1, $2, $3) on conflict do nothing`, [
+          uid,
+          id,
+          user.id,
+        ]);
+      }
+    }
+    if (Array.isArray(body.removeMemberIds)) {
+      for (const uid of body.removeMemberIds.map(String)) {
+        await sql(`delete from memberships where user_id = $1 and tournament_id = $2`, [uid, id]);
+      }
+    }
+    const row = await sqlOne(`${selectList} where t.id = $1`, [id]);
+    return res.status(200).json({ tournament: row });
+  }
+
+  return res.status(405).json({ error: "method_not_allowed" });
+}
+
+async function handleMatches(req: any, res: any) {
+  const user = await requireUser(req, res);
+  if (!user) return;
+  const isAdmin = user.role === "admin";
+
+  if (req.method === "GET") {
+    const rows = await sql(
+      `select m.id, m.status, m.pitch, m.score_a, m.score_b, m.clock_seconds, m.started_at, m.ended_at,
+              t.name as tournament, ta.name as team_a, tb.name as team_b,
+              u.id as responsible_id, u.full_name as responsible
+         from matches m
+         join tournaments t on t.id = m.tournament_id
+         join teams ta on ta.id = m.team_a_id
+         join teams tb on tb.id = m.team_b_id
+         join app_users u on u.id = m.created_by
+        where ($1::boolean or m.created_by = $2)
+        order by (m.status = 'live') desc, m.started_at desc
+        limit 200`,
+      [isAdmin, user.id]
+    );
+    return res.status(200).json({ matches: rows, scope: isAdmin ? "all" : "own" });
+  }
+
   return res.status(405).json({ error: "method_not_allowed" });
 }
 
@@ -439,6 +527,39 @@ async function handleSetup(req: any, res: any) {
   return res.status(200).json({ ok: true, admin_created: !!admin, users: after?.n ?? null });
 }
 
+async function handleDevSeed(req: any, res: any) {
+  const admin = await requireAdmin(req, res);
+  if (!admin) return;
+  const owner = await sqlOne<{ id: string }>("select id from app_users where username = $1", ["mahmoud.sayed"]);
+  const tour = await sqlOne<{ id: string }>("select id from tournaments where name = $1", ["بطولة رمضان"]);
+  if (!owner || !tour) return res.status(400).json({ error: "need_test_user_and_tournament" });
+
+  const mkTeam = async (name: string) => {
+    const t = await sqlOne<{ id: string }>(
+      `insert into teams (tournament_id, name, owner_id) values ($1, $2, $3) returning id`,
+      [tour.id, name, owner.id]
+    );
+    for (let i = 1; i <= 5; i++) {
+      await sql(`insert into players (team_id, name, roster_number) values ($1, $2, $3)`, [t!.id, `${name} ${i}`, i]);
+    }
+    return t!.id;
+  };
+
+  const a = await mkTeam("شياطين الجزيرة");
+  const b = await mkTeam("عمالقة الهضاب");
+  const live = await sqlOne<{ id: string }>(
+    `insert into matches (tournament_id, pitch, team_a_id, team_b_id, created_by, status, score_a, score_b, clock_seconds)
+     values ($1, $2, $3, $4, $5, 'live', 2, 1, 767) returning id`,
+    [tour.id, "ملعب ١", a, b, owner.id]
+  );
+  const done = await sqlOne<{ id: string }>(
+    `insert into matches (tournament_id, pitch, team_a_id, team_b_id, created_by, status, score_a, score_b, clock_seconds, ended_at)
+     values ($1, $2, $3, $4, $5, 'finished', 3, 2, 2400, now()) returning id`,
+    [tour.id, "ملعب ٢", a, b, owner.id]
+  );
+  return res.status(200).json({ ok: true, live: live?.id, finished: done?.id });
+}
+
 export default async function handler(req: any, res: any) {
   noStore(res);
   const url = String(req.url || "");
@@ -451,6 +572,8 @@ export default async function handler(req: any, res: any) {
     if (path === "session" || path === "me" || path === "auth/me") return await handleMe(req, res);
     if (path === "users" || path === "admin/users") return await handleAdminUsers(req, res);
     if (path === "tournaments") return await handleTournaments(req, res);
+    if (path === "matches") return await handleMatches(req, res);
+    if (path === "dev-seed") return await handleDevSeed(req, res);
     return res.status(404).json({ error: "not_found", path });
   } catch (e: any) {
     const msg = String(e?.message || e);

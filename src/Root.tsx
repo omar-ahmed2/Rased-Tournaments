@@ -2,6 +2,7 @@ import React from "react";
 import { AuthProvider, useAuth } from "./lib/auth";
 import LoginScreen from "./screens/LoginScreen";
 import StageOneHome from "./screens/StageOneHome";
+import AdminApp from "./screens/AdminApp";
 
 function Gate() {
   const { user, loading } = useAuth();
@@ -15,7 +16,8 @@ function Gate() {
     );
   }
 
-  return user ? <StageOneHome /> : <LoginScreen />;
+  if (!user) return <LoginScreen />;
+  return user.role === "admin" ? <AdminApp /> : <StageOneHome />;
 }
 
 export default function Root() {

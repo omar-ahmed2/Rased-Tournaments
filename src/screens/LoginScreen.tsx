@@ -69,7 +69,7 @@ export default function LoginScreen() {
             value={identifier}
             onChange={(e) => setIdentifier(e.target.value)}
             className="w-full h-14 rounded-2xl bg-[#F1F3F7] border border-transparent focus:border-[#16A34A] focus:bg-white outline-none px-4 text-base font-semibold text-slate-900 transition-colors"
-            placeholder="mahmoud.sayed"
+            placeholder="اسم المستخدم أو بريدك"
           />
 
           <label htmlFor="password" className="block text-sm font-bold text-slate-800 mb-2 mt-5">
