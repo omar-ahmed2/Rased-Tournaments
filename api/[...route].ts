@@ -717,6 +717,7 @@ async function handleMatches(req: any, res: any) {
       penalty_miss: "penalty_miss",
       own_goal: "own_goal",
       goal_cons: "conceded",
+      penalty_goal: "penalty_goal",
     };
     const rawEvents = Array.isArray(body.events) ? body.events.slice(0, 300) : [];
     const rows: any[] = [];
