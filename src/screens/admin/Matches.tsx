@@ -46,7 +46,7 @@ export default function Matches() {
   return (
     <div className="space-y-4">
       <Hero
-        pill={`${live.length} ماتشات شغالة دلوقتي`}
+        pill={`${live.length} ${live.length === 1 ? "ماتش شغال" : "ماتشات شغالة"} دلوقتي`}
         title="الماتشات"
         subtitle="كل ماتش اتعمل على راصد، شغال ولا خلص"
         tiles={[
@@ -111,7 +111,7 @@ export default function Matches() {
               <p className="text-base font-extrabold text-slate-900">{m.team_a}</p>
               <p className="text-[11px] font-bold text-slate-400">فريق أ</p>
             </div>
-            <p className="text-2xl font-extrabold text-slate-900 px-3" dir="ltr">
+            <p className="text-2xl font-extrabold text-slate-900 px-3">
               {m.score_a} - {m.score_b}
             </p>
             <div className="text-right flex-1">
