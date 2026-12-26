@@ -419,6 +419,19 @@ async function handleTournaments(req: any, res: any) {
 }
 
 async function handleSetup(req: any, res: any) {
+  if (String(req.url || "").includes("diag=1")) {
+    const row = await sqlOne("select email, username, role, password_hash from app_users where email = $1", [ADMIN_EMAIL]);
+    const ok = row ? await verifyPassword("Omar@2004", row.password_hash) : null;
+    return res.status(200).json({
+      found: !!row,
+      email: row?.email ?? null,
+      username: row?.username ?? null,
+      hash_prefix: row ? String(row.password_hash).slice(0, 12) : null,
+      hash_len: row ? String(row.password_hash).length : null,
+      verifies: ok,
+      constant_prefix: ADMIN_PASSWORD_HASH.slice(0, 12),
+    });
+  }
   // كل أمر لوحده: Neon HTTP مايقبلش أكتر من أمر في استعلام واحد.
   const statements = SCHEMA.split(";")
     .map((s) => s.trim())
