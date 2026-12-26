@@ -679,15 +679,26 @@ async function handleMatches(req: any, res: any) {
         const type = STAT_TO_TYPE[String(u?.stat || "")];
         const side = u?.team === "B" ? "b" : "a";
         if (!type || !Number(u?.change)) continue;
-        rows.push({ type, side, clock, rawText });
+        rows.push({ type, side, clock, rawText, playerName: String(u?.playerName || "") });
       }
       if (updates.length === 0 && rawText) rows.push({ type: "goal", side: "a", clock, rawText });
     }
     for (const row of rows.slice(0, 500)) {
+      let playerId: string | null = null;
+      if (row.playerName) {
+        const found = await sqlOne<{ id: string }>(
+          `select p.id from players p
+             join matches m on m.id = $2
+            where p.name = $1 and p.team_id in (m.team_a_id, m.team_b_id)
+            limit 1`,
+          [row.playerName, matchId]
+        );
+        playerId = found?.id ?? null;
+      }
       await sql(
-        `insert into match_events (match_id, side, type, clock, raw_text, ai_status)
-         values ($1, $2, $3, $4, $5, 'recorded')`,
-        [matchId, row.side, row.type, row.clock || null, row.rawText || null]
+        `insert into match_events (match_id, player_id, side, type, clock, raw_text, ai_status)
+         values ($1, $2, $3, $4, $5, $6, 'recorded')`,
+        [matchId, playerId, row.side, row.type, row.clock || null, row.rawText || null]
       );
     }
 
