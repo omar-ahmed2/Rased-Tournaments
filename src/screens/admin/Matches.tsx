@@ -5,7 +5,6 @@ import { Hero, Chip } from "./ui";
 type M = {
   id: string;
   status: "live" | "finished";
-  pitch: string;
   score_a: number;
   score_b: number;
   clock_seconds: number;
@@ -86,6 +85,7 @@ export default function Matches() {
         </div>
       )}
 
+      <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-4 lg:items-start">
       {shown.map((m) => (
         <div
           key={m.id}
@@ -102,7 +102,7 @@ export default function Matches() {
               <Chip tone="grey">خلص · {Math.max(1, Math.round(m.clock_seconds / 60))} دقيقة</Chip>
             )}
             <p className="text-[11px] font-bold text-slate-400">
-              {m.pitch} · {m.tournament}
+              {m.tournament}
             </p>
           </div>
 
@@ -142,6 +142,7 @@ export default function Matches() {
           </div>
         </div>
       ))}
+      </div>
     </div>
   );
 }

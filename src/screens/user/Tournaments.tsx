@@ -7,7 +7,6 @@ type T = {
   id: string;
   name: string;
   status: string;
-  pitches: string[];
   created_at: string;
   teams_count: number;
   matches_count: number;
@@ -80,6 +79,7 @@ export default function Tournaments({
         </div>
       )}
 
+      <div className="space-y-4 md:space-y-0 md:grid md:grid-cols-2 md:gap-4 md:items-start">
       {list.map((t) => {
         const team = myTeamFor(t.id);
         return (
@@ -88,7 +88,7 @@ export default function Tournaments({
               <div className="text-right">
                 <p className="text-lg font-extrabold text-slate-900">{t.name}</p>
                 <p className="text-[11px] font-bold text-slate-400 mt-0.5">
-                  بدأت {new Date(t.created_at).toLocaleDateString("ar-EG")} · {t.pitches.length} ملاعب
+                  بدأت {new Date(t.created_at).toLocaleDateString("ar-EG")}
                 </p>
               </div>
               <Chip tone="green">{t.status === "active" ? "شغالة" : "خلصت"}</Chip>
@@ -144,6 +144,7 @@ export default function Tournaments({
           </div>
         );
       })}
+      </div>
     </div>
   );
 }

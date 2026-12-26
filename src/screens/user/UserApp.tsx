@@ -19,7 +19,7 @@ export type View =
   | { name: "list" }
   | { name: "tournament"; tournamentId: string }
   | { name: "team"; tournamentId: string; team: Team | null }
-  | { name: "setup"; tournamentId: string; tournamentName: string; pitches: string[]; myTeam: Team }
+  | { name: "setup"; tournamentId: string; tournamentName: string; myTeam: Team }
   | { name: "live"; tournamentId: string; match: LiveMatch };
 
 export default function UserApp() {
@@ -38,7 +38,7 @@ export default function UserApp() {
   return (
     <div className="min-h-screen bg-[#F3F4F8] text-slate-900" dir="rtl">
       <AdminHeader label={user?.fullName ?? ""} onLogout={signOut} />
-      <main className="max-w-[430px] mx-auto px-4 py-4">
+      <main className="max-w-[430px] mx-auto px-4 py-4 lg:max-w-[900px]">
         {view.name === "list" && (
           <Tournaments
             onOpen={(id) => setView({ name: "tournament", tournamentId: id })}
@@ -66,7 +66,6 @@ export default function UserApp() {
           <MatchSetup
             tournamentId={view.tournamentId}
             tournamentName={view.tournamentName}
-            pitches={view.pitches}
             myTeam={view.myTeam}
             onBack={() => setView({ name: "tournament", tournamentId: view.tournamentId })}
             onStarted={(match) =>

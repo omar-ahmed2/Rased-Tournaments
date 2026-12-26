@@ -211,7 +211,7 @@ interface ToastNotice {
 }
 
 export type AppEmbedProps = {
-  /** شريط رفيع فوق شاشة الرصد: البطولة والملعب والفريقين. */
+  /** شريط رفيع فوق شاشة الرصد: البطولة والفريقين. */
   topStrip?: React.ReactNode;
   /** يتنادى وقت إنهاء المباراة عشان النتيجة تتسجل في الباك اند. */
   onMatchEnded?: (result: {

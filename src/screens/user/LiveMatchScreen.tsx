@@ -6,7 +6,6 @@ import { apiPatch } from "../../lib/api";
 export type LiveMatch = {
   matchId: string;
   tournamentName: string;
-  pitch: string;
   teamA: { name: string; players: string[] };
   teamB: { name: string; players: string[] };
 };
@@ -17,7 +16,7 @@ function toPlayers(names: string[]): Player[] {
 
 /**
  * شاشة الرصد: نفس شاشة الماتش اللي في الإنتاج بالحرف، وفوقيها شريط رفيع
- * فيه البطولة والملعب والفريقين.
+ * فيه البطولة والفريقين.
  */
 export default function LiveMatchScreen({ match, onExit }: { match: LiveMatch; onExit: () => void }) {
   const seededRef = useRef<string | null>(null);
@@ -48,7 +47,7 @@ export default function LiveMatchScreen({ match, onExit }: { match: LiveMatch; o
   const strip = useMemo(
     () => (
       <div className="bg-[#052E16] text-white">
-        <div className="max-w-[430px] mx-auto px-3 py-2 flex items-center gap-2.5">
+        <div className="max-w-[430px] lg:max-w-3xl mx-auto px-3 py-2 flex items-center gap-2.5">
           <button
             type="button"
             onClick={onExit}
@@ -59,7 +58,7 @@ export default function LiveMatchScreen({ match, onExit }: { match: LiveMatch; o
           </button>
           <div className="min-w-0 flex-1">
             <p className="text-[10px] font-bold text-white/60 truncate">
-              {match.tournamentName} · {match.pitch}
+              {match.tournamentName}
             </p>
             <p className="text-[12px] font-extrabold truncate">
               {match.teamA.name} × {match.teamB.name}
@@ -75,7 +74,7 @@ export default function LiveMatchScreen({ match, onExit }: { match: LiveMatch; o
         </div>
       </div>
     ),
-    [match.matchId, match.tournamentName, match.pitch, match.teamA.name, match.teamB.name, onExit, ended]
+    [match.matchId, match.tournamentName, match.teamA.name, match.teamB.name, onExit, ended]
   );
 
   return (

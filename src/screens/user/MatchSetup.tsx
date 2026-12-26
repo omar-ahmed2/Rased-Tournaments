@@ -7,14 +7,12 @@ import type { LiveMatch } from "./LiveMatchScreen";
 export default function MatchSetup({
   tournamentId,
   tournamentName,
-  pitches,
   myTeam,
   onBack,
   onStarted,
 }: {
   tournamentId: string;
   tournamentName: string;
-  pitches: string[];
   myTeam: Team;
   onBack: () => void;
   onStarted: (match: LiveMatch) => void;
@@ -24,7 +22,6 @@ export default function MatchSetup({
   const [pickedTeam, setPickedTeam] = useState<string>("");
   const [newName, setNewName] = useState("");
   const [newPlayers, setNewPlayers] = useState<string[]>(["", "", "", "", ""]);
-  const [pitch, setPitch] = useState<string>(pitches[0] ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,10 +32,9 @@ export default function MatchSetup({
   }, [tournamentId, myTeam.id]);
 
   const canStart =
-    !!pitch &&
-    (mode === "existing"
+    mode === "existing"
       ? !!pickedTeam
-      : newName.trim().length > 0 && newPlayers.filter((p) => p.trim()).length >= 5);
+      : newName.trim().length > 0 && newPlayers.filter((p) => p.trim()).length >= 5;
 
   const start = async () => {
     if (!canStart || busy) return;
@@ -58,7 +54,6 @@ export default function MatchSetup({
       }
       const match = await apiPost<{ match: { id: string } }>("/api/matches", {
         tournamentId,
-        pitch,
         teamAId: myTeam.id,
         teamBId: opponentId,
       });
@@ -75,7 +70,6 @@ export default function MatchSetup({
       onStarted({
         matchId: match.match.id,
         tournamentName,
-        pitch,
         teamA: { name: myTeam.name, players: myTeam.players.map((p) => p.name) },
         teamB: opponent,
       });
@@ -87,7 +81,7 @@ export default function MatchSetup({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 lg:max-w-[760px] lg:mx-auto">
       <div className="relative rounded-[28px] overflow-hidden">
         <div className="absolute inset-0 bg-[#052e16]" />
         <div className="relative p-5">
@@ -207,29 +201,6 @@ export default function MatchSetup({
             )}
           </div>
         )}
-      </div>
-
-      <div className="bg-white rounded-3xl border border-slate-100 p-4">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-[11px] font-bold text-slate-400">{pitches.length} ملاعب في البطولة</span>
-          <p className="text-sm font-extrabold text-slate-800">٣ · الملعب</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {pitches.map((p) => (
-            <button
-              key={p}
-              onClick={() => setPitch(p)}
-              className={`h-11 px-4 rounded-xl text-sm font-extrabold cursor-pointer border-2 ${
-                pitch === p ? "border-[#16A34A] bg-[#F0FDF4] text-[#15803D]" : "border-slate-200 text-slate-500"
-              }`}
-            >
-              {p}
-            </button>
-          ))}
-          {pitches.length === 0 && (
-            <p className="text-[11px] font-bold text-slate-400">البطولة ملهاش ملاعب متسجلة. اطلب من عمر يضيفها.</p>
-          )}
-        </div>
       </div>
 
       {error && <p className="text-sm font-bold text-red-600 text-center">{error}</p>}

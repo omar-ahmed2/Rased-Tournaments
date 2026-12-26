@@ -4,7 +4,7 @@ import heroStadium from "../../assets/images/hero_stadium_backdrop_1795332107477
 export function AdminHeader({ label, onLogout }: { label: string; onLogout: () => void }) {
   return (
     <header className="sticky top-0 z-20 bg-white border-b border-slate-100">
-      <div className="max-w-[430px] mx-auto h-16 px-4 flex items-center justify-between">
+      <div className="max-w-[430px] lg:max-w-[1240px] mx-auto h-16 px-4 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <img src="/rased-icon.webp" alt="راصد" className="w-11 h-11 rounded-2xl object-cover" />
           <span className="text-2xl font-extrabold tracking-tight">راصد</span>
@@ -80,9 +80,9 @@ export function Sheet({
 }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-slate-900/40" onClick={onClose}>
+    <div className="fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-slate-900/40 p-0 sm:p-6" onClick={onClose}>
       <div
-        className="w-full max-w-[430px] bg-white rounded-t-3xl p-5 pb-8 max-h-[85vh] overflow-y-auto"
+        className="w-full max-w-[430px] sm:max-w-[520px] bg-white rounded-t-3xl sm:rounded-3xl p-5 pb-8 max-h-[85vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">

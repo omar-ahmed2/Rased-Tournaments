@@ -6,7 +6,6 @@ type T = {
   id: string;
   name: string;
   status: "draft" | "active" | "ended";
-  pitches: string[];
   created_at: string;
   teams_count: number;
   matches_count: number;
@@ -24,7 +23,6 @@ export default function Tournaments() {
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
-  const [pitches, setPitches] = useState("");
   const [busy, setBusy] = useState(false);
   const [addingTo, setAddingTo] = useState<T | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
@@ -46,12 +44,8 @@ export default function Tournaments() {
     if (!name.trim() || busy) return;
     setBusy(true);
     try {
-      await apiPost("/api/tournaments", {
-        name: name.trim(),
-        pitches: pitches.split(",").map((p) => p.trim()).filter(Boolean),
-      });
+      await apiPost("/api/tournaments", { name: name.trim() });
       setName("");
-      setPitches("");
       setCreating(false);
       await load();
     } finally {
@@ -107,6 +101,7 @@ export default function Tournaments() {
         </div>
       )}
 
+      <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-4 lg:items-start">
       {list.map((t) => (
         <div
           key={t.id}
@@ -118,7 +113,7 @@ export default function Tournaments() {
             <div className="text-right">
               <p className="text-lg font-extrabold text-slate-900">{t.name}</p>
               <p className="text-[11px] font-bold text-slate-400 mt-0.5">
-                {new Date(t.created_at).toLocaleDateString("ar-EG")} · {t.pitches.length || 0} ملاعب
+                {new Date(t.created_at).toLocaleDateString("ar-EG")}
               </p>
             </div>
             <Chip tone={t.status === "active" ? "green" : "grey"}>{statusLabel[t.status]}</Chip>
@@ -168,17 +163,11 @@ export default function Tournaments() {
           </div>
         </div>
       ))}
+      </div>
 
       <Sheet open={creating} title="بطولة جديدة" onClose={() => setCreating(false)}>
         <label className="block text-sm font-bold text-slate-700 mb-1.5">اسم البطولة</label>
         <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="بطولة رمضان" />
-        <label className="block text-sm font-bold text-slate-700 mb-1.5 mt-4">الملاعب (بينهم فاصلة)</label>
-        <input
-          className={inputCls}
-          value={pitches}
-          onChange={(e) => setPitches(e.target.value)}
-          placeholder="ملعب ١, ملعب ٢"
-        />
         <button onClick={create} disabled={busy || !name.trim()} className={`${primaryBtnCls} mt-5`}>
           اعمل البطولة
         </button>

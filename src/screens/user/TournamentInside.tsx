@@ -4,8 +4,8 @@ import { useAuth } from "../../lib/auth";
 import { Chip } from "../admin/ui";
 import type { Team } from "./UserApp";
 
-type T = { id: string; name: string; status: string; pitches: string[]; created_at: string; teams_count: number };
-type M = { id: string; tournament_id: string; status: string; team_a: string; team_b: string; score_a: number; score_b: number; clock_seconds: number; pitch: string };
+type T = { id: string; name: string; status: string; created_at: string; teams_count: number };
+type M = { id: string; tournament_id: string; status: string; team_a: string; team_b: string; score_a: number; score_b: number; clock_seconds: number };
 
 export default function TournamentInside({
   tournamentId,
@@ -16,7 +16,7 @@ export default function TournamentInside({
   tournamentId: string;
   onBack: () => void;
   onMakeTeam: (team: Team | null) => void;
-  onStartMatch: (p: { tournamentId: string; tournamentName: string; pitches: string[]; myTeam: Team }) => void;
+  onStartMatch: (p: { tournamentId: string; tournamentName: string; myTeam: Team }) => void;
 }) {
   const { user } = useAuth();
   const [tour, setTour] = useState<T | null>(null);
@@ -45,7 +45,7 @@ export default function TournamentInside({
   const myMatches = matches.filter((m) => m.team_a === myTeam?.name || m.team_b === myTeam?.name);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 lg:max-w-[760px] lg:mx-auto">
       <div className="relative rounded-[28px] overflow-hidden">
         <div className="absolute inset-0 bg-[#052e16]" />
         <div className="relative p-5">
@@ -57,7 +57,7 @@ export default function TournamentInside({
           </div>
           <h1 className="text-[26px] font-extrabold text-white text-right mt-4">{tour?.name ?? ""}</h1>
           <p className="text-white/70 text-xs font-bold text-right mt-1">
-            بدأت {tour ? new Date(tour.created_at).toLocaleDateString("ar-EG") : ""} · {tour?.pitches.length ?? 0} ملاعب ·{" "}
+            بدأت {tour ? new Date(tour.created_at).toLocaleDateString("ar-EG") : ""} ·{" "}
             {tour?.teams_count ?? 0} فرق
           </p>
         </div>
@@ -141,7 +141,7 @@ export default function TournamentInside({
           <div className="text-right">
             <p className="text-sm font-extrabold text-slate-800">ماتش جديد</p>
             <p className="text-[11px] font-bold text-slate-400">
-              {myTeam ? "اختار الفريق التاني والملعب" : "هيتفتح بعد ما تعمل فريقك"}
+              {myTeam ? "اختار الفريق التاني وابدأ" : "هيتفتح بعد ما تعمل فريقك"}
             </p>
           </div>
         </div>
@@ -154,7 +154,6 @@ export default function TournamentInside({
             onStartMatch({
               tournamentId: tour.id,
               tournamentName: tour.name,
-              pitches: tour.pitches,
               myTeam,
             })
           }

@@ -246,7 +246,7 @@ create index if not exists players_team_idx on players (team_id);
 create table if not exists matches (
   id            uuid primary key default gen_random_uuid(),
   tournament_id uuid not null references tournaments(id) on delete cascade,
-  pitch         text not null,
+  pitch         text,
   team_a_id     uuid not null references teams(id) on delete restrict,
   team_b_id     uuid not null references teams(id) on delete restrict,
   created_by    uuid not null references app_users(id) on delete cascade,
@@ -279,7 +279,9 @@ create table if not exists match_events (
 );
 
 create index if not exists match_events_match_idx on match_events (match_id, created_at);
-create index if not exists match_events_player_idx on match_events (player_id);`;
+create index if not exists match_events_player_idx on match_events (player_id);
+
+alter table matches alter column pitch drop not null;`;
 
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
 
@@ -418,7 +420,7 @@ async function handleTournaments(req: any, res: any) {
   if (!user) return;
   const isAdmin = user.role === "admin";
 
-  const selectList = `select t.id, t.name, t.status, t.pitches, t.created_at,
+  const selectList = `select t.id, t.name, t.status, t.created_at,
               (select count(*)::int from teams te where te.tournament_id = t.id) as teams_count,
               (select count(*)::int from matches m where m.tournament_id = t.id) as matches_count,
               (select count(*)::int from memberships mb where mb.tournament_id = t.id) as members_count,
@@ -441,16 +443,13 @@ async function handleTournaments(req: any, res: any) {
     if (!isAdmin) return res.status(403).json({ error: "forbidden" });
     const body = readBody(req);
     const name = String(body.name || "").trim();
-    const pitches: string[] = Array.isArray(body.pitches)
-      ? body.pitches.map((p: any) => String(p).trim()).filter(Boolean)
-      : [];
     const memberIds: string[] = Array.isArray(body.memberIds) ? body.memberIds.map(String) : [];
     if (!name) return res.status(400).json({ error: "missing_fields" });
 
     const t = await sqlOne(
-      `insert into tournaments (name, status, pitches, created_by) values ($1, 'active', $2, $3)
-       returning id, name, status, pitches`,
-      [name, pitches, user.id]
+      `insert into tournaments (name, status, created_by) values ($1, 'active', $2)
+       returning id, name, status`,
+      [name, user.id]
     );
     for (const uid of memberIds) {
       await sql(`insert into memberships (user_id, tournament_id, added_by) values ($1, $2, $3) on conflict do nothing`, [
@@ -590,10 +589,9 @@ async function handleMatches(req: any, res: any) {
   if (req.method === "POST") {
     const body = readBody(req);
     const tournamentId = String(body.tournamentId || "");
-    const pitch = String(body.pitch || "").trim();
     const teamAId = String(body.teamAId || "");
     const teamBId = String(body.teamBId || "");
-    if (!tournamentId || !pitch || !teamAId || !teamBId) return res.status(400).json({ error: "missing_fields" });
+    if (!tournamentId || !teamAId || !teamBId) return res.status(400).json({ error: "missing_fields" });
     if (teamAId === teamBId) return res.status(400).json({ error: "same_team" });
 
     const mine = await sqlOne<{ id: string }>("select id from teams where id = $1 and owner_id = $2", [teamAId, user.id]);
@@ -605,16 +603,16 @@ async function handleMatches(req: any, res: any) {
     if (!member && !isAdmin) return res.status(403).json({ error: "not_a_member" });
 
     const created = await sqlOne(
-      `insert into matches (tournament_id, pitch, team_a_id, team_b_id, created_by, status)
-       values ($1, $2, $3, $4, $5, 'live') returning id, started_at`,
-      [tournamentId, pitch, teamAId, teamBId, user.id]
+      `insert into matches (tournament_id, team_a_id, team_b_id, created_by, status)
+       values ($1, $2, $3, $4, 'live') returning id, started_at`,
+      [tournamentId, teamAId, teamBId, user.id]
     );
     return res.status(201).json({ match: created });
   }
 
   if (req.method === "GET") {
     const rows = await sql(
-      `select m.id, m.tournament_id, m.status, m.pitch, m.score_a, m.score_b, m.clock_seconds, m.started_at, m.ended_at,
+      `select m.id, m.tournament_id, m.status, m.score_a, m.score_b, m.clock_seconds, m.started_at, m.ended_at,
               t.name as tournament, ta.name as team_a, tb.name as team_b,
               u.id as responsible_id, u.full_name as responsible
          from matches m
@@ -718,26 +716,20 @@ async function handleLeaderboard(req: any, res: any) {
   const url = String(req.url || "");
   const qs = new URLSearchParams(url.split("?")[1] || "");
   const tournamentId = String(qs.get("tournamentId") || "");
-  const pitch = String(qs.get("pitch") || "");
+
 
   const tournaments = await sql<{ id: string; name: string }>(
     "select id, name from tournaments order by created_at desc"
   );
 
   const matches = await sql<any>(
-    `select m.id, m.pitch, m.status, m.score_a, m.score_b,
+    `select m.id, m.status, m.score_a, m.score_b,
             m.team_a_id, m.team_b_id, ta.name as team_a, tb.name as team_b
        from matches m
        join teams ta on ta.id = m.team_a_id
        join teams tb on tb.id = m.team_b_id
       where ($1::text = '' or m.tournament_id::text = $1)
-        and ($2::text = '' or m.pitch = $2)
       order by m.started_at desc`,
-    [tournamentId, pitch]
-  );
-
-  const pitches = await sql<{ pitch: string }>(
-    `select distinct pitch from matches where ($1::text = '' or tournament_id::text = $1) order by pitch`,
     [tournamentId]
   );
 
@@ -833,7 +825,6 @@ async function handleLeaderboard(req: any, res: any) {
 
   return res.status(200).json({
     tournaments,
-    pitches: pitches.map((p) => p.pitch),
     matchCount: matches.length,
     playerCount: playerRows.length,
     teams: [...teamMap.values()].sort((a, b) => b.points - a.points || b.gf - b.ga - (a.gf - a.ga)),

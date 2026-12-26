@@ -46,7 +46,7 @@ export default function TeamEditor({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 lg:max-w-[760px] lg:mx-auto">
       <div className="relative rounded-[28px] overflow-hidden">
         <div className="absolute inset-0 bg-[#052e16]" />
         <div className="relative p-5">

@@ -33,7 +33,6 @@ type PlayerRow = {
 };
 type Board = {
   tournaments: Tournament[];
-  pitches: string[];
   matchCount: number;
   playerCount: number;
   teams: TeamRow[];
@@ -62,7 +61,6 @@ const PLAYER_FILTERS = [
 
 export default function Leaderboard() {
   const [tournamentId, setTournamentId] = useState("");
-  const [pitch, setPitch] = useState("");
   const [board, setBoard] = useState<Board | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sortKey, setSortKey] = useState<string>("rating");
@@ -72,7 +70,6 @@ export default function Leaderboard() {
   useEffect(() => {
     const qs = new URLSearchParams();
     if (tournamentId) qs.set("tournamentId", tournamentId);
-    if (pitch) qs.set("pitch", pitch);
     apiGet<Board>(`/api/leaderboard${qs.toString() ? `?${qs}` : ""}`)
       .then((d) => {
         setBoard(d);
@@ -80,7 +77,7 @@ export default function Leaderboard() {
         if (!tournamentId && d.tournaments[0]) setTournamentId(d.tournaments[0].id);
       })
       .catch((e) => setError(e?.status === 403 ? "الترتيب للأدمن بس." : "مش قادر أجيب الترتيب دلوقتي."));
-  }, [tournamentId, pitch]);
+  }, [tournamentId]);
 
   const tournamentName = board?.tournaments.find((t) => t.id === tournamentId)?.name ?? "";
 
@@ -130,15 +127,12 @@ export default function Leaderboard() {
         </div>
       )}
 
-      <div className="bg-white rounded-3xl border border-slate-100 p-4 grid grid-cols-2 gap-3">
+      <div className="bg-white rounded-3xl border border-slate-100 p-4">
         <label className="block">
           <span className="block text-[11px] font-extrabold text-slate-500 text-right mb-1.5">البطولة</span>
           <select
             value={tournamentId}
-            onChange={(e) => {
-              setTournamentId(e.target.value);
-              setPitch("");
-            }}
+            onChange={(e) => setTournamentId(e.target.value)}
             className="w-full h-11 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-extrabold text-slate-800 outline-none"
           >
             {(board?.tournaments ?? []).map((t) => (
@@ -148,30 +142,16 @@ export default function Leaderboard() {
             ))}
           </select>
         </label>
-        <label className="block">
-          <span className="block text-[11px] font-extrabold text-slate-500 text-right mb-1.5">الملعب</span>
-          <select
-            value={pitch}
-            onChange={(e) => setPitch(e.target.value)}
-            className="w-full h-11 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-extrabold text-slate-800 outline-none"
-          >
-            <option value="">كل الملاعب</option>
-            {(board?.pitches ?? []).map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
-        </label>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <TopCard tone="green" icon={<Target size={16} />} label="هداف البطولة" player={top?.scorer} stat={(p) => `${p.goals} أهداف`} />
         <TopCard tone="blue" icon={<ArrowUpLeft size={16} />} label="ملك الأسيست" player={top?.assister} stat={(p) => `${p.assists} أسيست`} />
         <TopCard tone="yellow" icon={<Sparkles size={16} />} label="أحسن لاعب" player={top?.best} stat={(p) => `تقييم ${p.rating}`} />
         <TopCard tone="purple" icon={<ShieldCheck size={16} />} label="أحسن حارس" player={top?.keeper} stat={(p) => `${p.saves + p.penalty_saves} تصدي`} />
       </div>
 
+      <div className="lg:grid lg:grid-cols-2 lg:gap-4 lg:items-start">
       <div className="bg-white rounded-3xl border border-slate-100 p-4">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-extrabold text-[#15803D] bg-[#F0FDF4] rounded-lg px-2 py-1">النقاط</span>
@@ -297,6 +277,8 @@ export default function Leaderboard() {
             شوف كل اللاعيبة ({players.length})
           </button>
         )}
+      </div>
+
       </div>
 
       <p className="text-[10px] font-bold text-slate-400 text-center">

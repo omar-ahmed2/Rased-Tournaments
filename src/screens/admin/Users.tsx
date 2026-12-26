@@ -91,6 +91,7 @@ export default function Users() {
 
       <p className="text-sm font-extrabold text-slate-700 text-right">كل المستخدمين</p>
 
+      <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-4 lg:items-start">
       {users.map((u) => (
         <div key={u.id} className="bg-white rounded-3xl border border-slate-100 p-4">
           <div className="flex items-start justify-between">
@@ -135,6 +136,7 @@ export default function Users() {
           )}
         </div>
       ))}
+      </div>
 
       <Sheet open={creating} title="حساب جديد" onClose={() => setCreating(false)}>
         <label className="block text-sm font-bold text-slate-700 mb-1.5">الاسم</label>
@@ -142,7 +144,7 @@ export default function Users() {
           className={inputCls}
           value={form.fullName}
           onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-          placeholder="محمود سيد"
+          placeholder="اسم المستخدم"
         />
 
         <div className="grid grid-cols-2 gap-2 mt-4">
