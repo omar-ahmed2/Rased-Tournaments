@@ -33,7 +33,7 @@ export default function LoginScreen() {
             <img
               src="/rased-icon.webp"
               alt="راصد"
-              className="w-11 h-11 rounded-2xl object-contain bg-white border border-slate-200 p-0.5"
+              className="w-11 h-11 rounded-2xl object-cover"
             />
             <span className="text-2xl font-extrabold tracking-tight">راصد</span>
           </div>
@@ -46,7 +46,7 @@ export default function LoginScreen() {
       <main className="max-w-[430px] mx-auto px-4 pb-10">
         <div className="relative mt-4 rounded-[28px] overflow-hidden h-[248px]">
           <img src={heroStadium} alt="" className="absolute inset-0 w-full h-full object-cover" />
-          <div className="absolute inset-0 bg-[#052e16]/75" />
+          <div className="absolute inset-0 bg-[#052e16]/55" />
           <div className="absolute inset-0 flex flex-col justify-end p-5">
             <span className="self-start bg-[#22C55E] text-white text-sm font-bold rounded-xl px-4 py-1.5 mb-4">
               تسجيل الدخول

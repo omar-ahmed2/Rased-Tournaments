@@ -11,7 +11,7 @@ export default function StageOneHome() {
       <header className="sticky top-0 z-20 bg-white border-b border-slate-100">
         <div className="max-w-[430px] mx-auto h-16 px-4 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <img src="/rased-icon.webp" alt="راصد" className="w-11 h-11 rounded-2xl object-contain bg-white border border-slate-200 p-0.5" />
+            <img src="/rased-icon.webp" alt="راصد" className="w-11 h-11 rounded-2xl object-cover" />
             <span className="text-2xl font-extrabold">راصد</span>
           </div>
           <button
