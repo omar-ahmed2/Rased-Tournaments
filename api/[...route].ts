@@ -789,7 +789,18 @@ async function handleLeaderboard(req: any, res: any) {
       goals: 0, assists: 0, defense: 0, saves: 0, penalty_saves: 0,
       penalty_miss: 0, own_goal: 0, conceded: 0,
     };
-    if (ev.type in st) st[ev.type] += 1;
+    const TYPE_TO_STAT: Record<string, string> = {
+      goal: "goals",
+      assist: "assists",
+      defense: "defense",
+      save: "saves",
+      penalty_save: "penalty_saves",
+      penalty_miss: "penalty_miss",
+      own_goal: "own_goal",
+      conceded: "conceded",
+    };
+    const statKey = TYPE_TO_STAT[ev.type];
+    if (statKey) st[statKey] += 1;
     statMap.set(ev.player_id, st);
   }
 
