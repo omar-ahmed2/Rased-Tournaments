@@ -23,7 +23,7 @@ async function sql<T = SqlRow>(query: string, params: any[] = []): Promise<T[]> 
       "Neon-Raw-Text-Output": "true",
       "Neon-Array-Mode": "false",
     },
-    body: JSON.stringify({ query, params }),
+    body: JSON.stringify(params.length ? { query, params } : { query }),
   });
   const text = await res.text();
   if (!res.ok) throw new Error(`db ${res.status}: ${text.slice(0, 300)}`);
@@ -419,7 +419,13 @@ async function handleTournaments(req: any, res: any) {
 }
 
 async function handleSetup(req: any, res: any) {
-  await sql(SCHEMA);
+  // كل أمر لوحده: Neon HTTP مايقبلش أكتر من أمر في استعلام واحد.
+  const statements = SCHEMA.split(";")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  for (const statement of statements) {
+    await sql(statement);
+  }
   const count = await sqlOne<{ n: number }>("select count(*)::int as n from app_users");
   if (count && count.n > 0) return res.status(409).json({ ok: true, already_initialized: true, users: count.n });
   const admin = await sqlOne(
