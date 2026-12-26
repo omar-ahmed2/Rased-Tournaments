@@ -20,7 +20,6 @@ async function sql<T = SqlRow>(query: string, params: any[] = []): Promise<T[]> 
     headers: {
       "Content-Type": "application/json",
       "Neon-Connection-String": c,
-      "Neon-Raw-Text-Output": "true",
       "Neon-Array-Mode": "false",
     },
     body: JSON.stringify(params.length ? { query, params } : { query }),
@@ -97,14 +96,14 @@ async function currentUser(req: any): Promise<SessionUser | null> {
       where s.token_hash = $1 and s.expires_at > now()`,
     [hashToken(token)]
   );
-  if (!row || row.disabled) return null;
+  if (!row || toBool(row.disabled)) return null;
   return {
     id: row.id,
     email: row.email,
     username: row.username ?? null,
     fullName: row.full_name,
     role: row.role === "admin" ? "admin" : "user",
-    mustChangePassword: !!row.must_change_password,
+    mustChangePassword: toBool(row.must_change_password),
   };
 }
 
@@ -137,6 +136,10 @@ function readBody(req: any): any {
     }
   }
   return req.body;
+}
+
+function toBool(v: any): boolean {
+  return v === true || v === "true" || v === "t" || v === 1;
 }
 
 function noStore(res: any) {
@@ -306,7 +309,7 @@ async function handleLogin(req: any, res: any) {
     [identifier]
   );
   const ok = row ? await verifyPassword(password, row.password_hash) : false;
-  if (!row || !ok || row.disabled) return res.status(401).json({ error: "invalid_credentials" });
+  if (!row || !ok || toBool(row.disabled)) return res.status(401).json({ error: "invalid_credentials" });
 
   const token = await createSession(row.id);
   setSessionCookie(res, token);
@@ -317,7 +320,7 @@ async function handleLogin(req: any, res: any) {
       username: row.username,
       fullName: row.full_name,
       role: row.role,
-      mustChangePassword: !!row.must_change_password,
+      mustChangePassword: toBool(row.must_change_password),
     },
   });
 }
