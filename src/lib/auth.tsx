@@ -17,7 +17,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refresh = useCallback(async () => {
     try {
-      const data = await apiGet<{ user: ApiUser | null }>("/api/auth/me");
+      const data = await apiGet<{ user: ApiUser | null }>("/api/session");
       setUser(data.user);
     } catch {
       setUser(null);
@@ -36,13 +36,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [refresh]);
 
   const signIn = useCallback(async (identifier: string, password: string) => {
-    const data = await apiPost<{ user: ApiUser }>("/api/auth/login", { identifier, password });
+    const data = await apiPost<{ user: ApiUser }>("/api/login", { identifier, password });
     setUser(data.user);
   }, []);
 
   const signOut = useCallback(async () => {
     try {
-      await apiPost("/api/auth/logout", {});
+      await apiPost("/api/logout", {});
     } catch {
       // ignore
     }

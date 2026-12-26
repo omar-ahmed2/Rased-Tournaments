@@ -443,10 +443,10 @@ export default async function handler(req: any, res: any) {
 
   try {
     if (path === "setup") return await handleSetup(req, res);
-    if (path === "auth/login" && req.method === "POST") return await handleLogin(req, res);
-    if (path === "auth/logout" && req.method === "POST") return await handleLogout(req, res);
-    if (path === "auth/me") return await handleMe(req, res);
-    if (path === "admin/users") return await handleAdminUsers(req, res);
+    if ((path === "login" || path === "auth/login") && req.method === "POST") return await handleLogin(req, res);
+    if ((path === "logout" || path === "auth/logout") && req.method === "POST") return await handleLogout(req, res);
+    if (path === "session" || path === "me" || path === "auth/me") return await handleMe(req, res);
+    if (path === "users" || path === "admin/users") return await handleAdminUsers(req, res);
     if (path === "tournaments") return await handleTournaments(req, res);
     return res.status(404).json({ error: "not_found", path });
   } catch (e: any) {
