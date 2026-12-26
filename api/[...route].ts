@@ -402,6 +402,14 @@ async function handleAdminUsers(req: any, res: any) {
     return res.status(200).json({ user: updated });
   }
 
+  if (req.method === "DELETE") {
+    const id = String(req.query?.id || "");
+    if (!id) return res.status(400).json({ error: "missing_fields" });
+    if (id === admin.id) return res.status(400).json({ error: "cannot_delete_self" });
+    await sql(`delete from app_users where id = $1`, [id]);
+    return res.status(200).json({ ok: true });
+  }
+
   return res.status(405).json({ error: "method_not_allowed" });
 }
 
@@ -480,6 +488,14 @@ async function handleTournaments(req: any, res: any) {
     return res.status(200).json({ tournament: row });
   }
 
+  if (req.method === "DELETE") {
+    if (!isAdmin) return res.status(403).json({ error: "forbidden" });
+    const id = String(req.query?.id || "");
+    if (!id) return res.status(400).json({ error: "missing_fields" });
+    await sql(`delete from tournaments where id = $1`, [id]);
+    return res.status(200).json({ ok: true });
+  }
+
   return res.status(405).json({ error: "method_not_allowed" });
 }
 
@@ -527,39 +543,6 @@ async function handleSetup(req: any, res: any) {
   return res.status(200).json({ ok: true, admin_created: !!admin, users: after?.n ?? null });
 }
 
-async function handleDevSeed(req: any, res: any) {
-  const admin = await requireAdmin(req, res);
-  if (!admin) return;
-  const owner = await sqlOne<{ id: string }>("select id from app_users where username = $1", ["mahmoud.sayed"]);
-  const tour = await sqlOne<{ id: string }>("select id from tournaments where name = $1", ["بطولة رمضان"]);
-  if (!owner || !tour) return res.status(400).json({ error: "need_test_user_and_tournament" });
-
-  const mkTeam = async (name: string) => {
-    const t = await sqlOne<{ id: string }>(
-      `insert into teams (tournament_id, name, owner_id) values ($1, $2, $3) returning id`,
-      [tour.id, name, owner.id]
-    );
-    for (let i = 1; i <= 5; i++) {
-      await sql(`insert into players (team_id, name, roster_number) values ($1, $2, $3)`, [t!.id, `${name} ${i}`, i]);
-    }
-    return t!.id;
-  };
-
-  const a = await mkTeam("شياطين الجزيرة");
-  const b = await mkTeam("عمالقة الهضاب");
-  const live = await sqlOne<{ id: string }>(
-    `insert into matches (tournament_id, pitch, team_a_id, team_b_id, created_by, status, score_a, score_b, clock_seconds)
-     values ($1, $2, $3, $4, $5, 'live', 2, 1, 767) returning id`,
-    [tour.id, "ملعب ١", a, b, owner.id]
-  );
-  const done = await sqlOne<{ id: string }>(
-    `insert into matches (tournament_id, pitch, team_a_id, team_b_id, created_by, status, score_a, score_b, clock_seconds, ended_at)
-     values ($1, $2, $3, $4, $5, 'finished', 3, 2, 2400, now()) returning id`,
-    [tour.id, "ملعب ٢", a, b, owner.id]
-  );
-  return res.status(200).json({ ok: true, live: live?.id, finished: done?.id });
-}
-
 export default async function handler(req: any, res: any) {
   noStore(res);
   const url = String(req.url || "");
@@ -573,7 +556,6 @@ export default async function handler(req: any, res: any) {
     if (path === "users" || path === "admin/users") return await handleAdminUsers(req, res);
     if (path === "tournaments") return await handleTournaments(req, res);
     if (path === "matches") return await handleMatches(req, res);
-    if (path === "dev-seed") return await handleDevSeed(req, res);
     return res.status(404).json({ error: "not_found", path });
   } catch (e: any) {
     const msg = String(e?.message || e);
