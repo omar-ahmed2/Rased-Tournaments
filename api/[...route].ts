@@ -697,6 +697,135 @@ async function handleMatches(req: any, res: any) {
   return res.status(405).json({ error: "method_not_allowed" });
 }
 
+async function handleLeaderboard(req: any, res: any) {
+  const user = await requireUser(req, res);
+  if (!user) return;
+  // الترتيب للأدمن بس، ومش بس في الواجهة: الـ API نفسه بيرفض أي حد تاني.
+  if (user.role !== "admin") return res.status(403).json({ error: "forbidden" });
+  if (req.method !== "GET") return res.status(405).json({ error: "method_not_allowed" });
+
+  const url = String(req.url || "");
+  const qs = new URLSearchParams(url.split("?")[1] || "");
+  const tournamentId = String(qs.get("tournamentId") || "");
+  const pitch = String(qs.get("pitch") || "");
+
+  const tournaments = await sql<{ id: string; name: string }>(
+    "select id, name from tournaments order by created_at desc"
+  );
+
+  const matches = await sql<any>(
+    `select m.id, m.pitch, m.status, m.score_a, m.score_b,
+            m.team_a_id, m.team_b_id, ta.name as team_a, tb.name as team_b
+       from matches m
+       join teams ta on ta.id = m.team_a_id
+       join teams tb on tb.id = m.team_b_id
+      where ($1::text = '' or m.tournament_id::text = $1)
+        and ($2::text = '' or m.pitch = $2)
+      order by m.started_at desc`,
+    [tournamentId, pitch]
+  );
+
+  const pitches = await sql<{ pitch: string }>(
+    `select distinct pitch from matches where ($1::text = '' or tournament_id::text = $1) order by pitch`,
+    [tournamentId]
+  );
+
+  const matchIds = matches.map((m) => m.id);
+  const events = matchIds.length
+    ? await sql<any>(
+        `select e.match_id, e.side, e.type, e.player_id, p.name as player_name, p.team_id
+           from match_events e
+           left join players p on p.id = e.player_id
+          where e.match_id = any($1::uuid[])`,
+        [matchIds]
+      )
+    : [];
+
+  const players = await sql<any>(
+    `select p.id, p.name, p.team_id, t.name as team_name
+       from players p join teams t on t.id = p.team_id
+      where ($1::text = '' or t.tournament_id::text = $1)`,
+    [tournamentId]
+  );
+
+  const finished = matches.filter((m) => m.status === "finished");
+  const teamMap = new Map<string, any>();
+  const touch = (id: string, name: string) => {
+    if (!teamMap.has(id)) {
+      teamMap.set(id, { id, name, played: 0, wins: 0, draws: 0, losses: 0, gf: 0, ga: 0, points: 0 });
+    }
+    return teamMap.get(id);
+  };
+  for (const m of finished) {
+    const a = touch(m.team_a_id, m.team_a);
+    const b = touch(m.team_b_id, m.team_b);
+    const sa = Number(m.score_a) || 0;
+    const sb = Number(m.score_b) || 0;
+    a.played++; b.played++;
+    a.gf += sa; a.ga += sb; b.gf += sb; b.ga += sa;
+    if (sa > sb) { a.wins++; b.losses++; a.points += 3; }
+    else if (sb > sa) { b.wins++; a.losses++; b.points += 3; }
+    else { a.draws++; b.draws++; a.points++; b.points++; }
+  }
+
+  const gamesByPlayer = new Map<string, Set<string>>();
+  const statMap = new Map<string, any>();
+  for (const ev of events) {
+    if (!ev.player_id) continue;
+    if (!gamesByPlayer.has(ev.player_id)) gamesByPlayer.set(ev.player_id, new Set());
+    gamesByPlayer.get(ev.player_id)!.add(ev.match_id);
+    const st = statMap.get(ev.player_id) || {
+      goals: 0, assists: 0, defense: 0, saves: 0, penalty_saves: 0,
+      penalty_miss: 0, own_goal: 0, conceded: 0,
+    };
+    if (ev.type in st) st[ev.type] += 1;
+    statMap.set(ev.player_id, st);
+  }
+
+  const ratingOf = (st: any, games: number) => {
+    const score =
+      st.goals * 4 + st.assists * 3 + st.defense * 1.5 + st.saves * 1.5 + st.penalty_saves * 3 -
+      st.penalty_miss * 2 - st.own_goal * 3 - st.conceded * 1;
+    const raw = 6 + score / Math.max(1, games * 3);
+    return Math.max(5, Math.min(10, Math.round(raw * 10) / 10));
+  };
+
+  const playerRows = players.map((p: any) => {
+    const st = statMap.get(p.id) || {
+      goals: 0, assists: 0, defense: 0, saves: 0, penalty_saves: 0,
+      penalty_miss: 0, own_goal: 0, conceded: 0,
+    };
+    const games = gamesByPlayer.get(p.id)?.size ?? 0;
+    return {
+      id: p.id, name: p.name, teamId: p.team_id, teamName: p.team_name,
+      games, ...st, rating: ratingOf(st, games),
+    };
+  });
+
+  const best = (key: string) =>
+    [...playerRows].sort((a, b) => (b as any)[key] - (a as any)[key] || b.rating - a.rating)[0] ?? null;
+
+  const keeper = [...playerRows]
+    .filter((p) => p.saves + p.penalty_saves + p.conceded > 0)
+    .sort((a, b) => b.saves + b.penalty_saves - (a.saves + a.penalty_saves))[0] ?? null;
+
+  return res.status(200).json({
+    tournaments,
+    pitches: pitches.map((p) => p.pitch),
+    matchCount: matches.length,
+    playerCount: playerRows.length,
+    teams: [...teamMap.values()].sort((a, b) => b.points - a.points || b.gf - b.ga - (a.gf - a.ga)),
+    players: playerRows.sort((a, b) => b.rating - a.rating || b.goals - a.goals),
+    top: {
+      scorer: best("goals"),
+      assister: best("assists"),
+      contributor: [...playerRows].sort((a, b) => b.goals + b.assists - (a.goals + a.assists))[0] ?? null,
+      keeper,
+      best: [...playerRows].sort((a, b) => b.rating - a.rating)[0] ?? null,
+    },
+  });
+}
+
 async function handleSetup(req: any, res: any) {
   // كل أمر لوحده: Neon HTTP مايقبلش أكتر من أمر في استعلام واحد.
   const statements = SCHEMA.split(";")
@@ -729,6 +858,7 @@ export default async function handler(req: any, res: any) {
     if (path === "tournaments") return await handleTournaments(req, res);
     if (path === "matches") return await handleMatches(req, res);
     if (path === "teams") return await handleTeams(req, res);
+    if (path === "leaderboard") return await handleLeaderboard(req, res);
     return res.status(404).json({ error: "not_found", path });
   } catch (e: any) {
     const msg = String(e?.message || e);

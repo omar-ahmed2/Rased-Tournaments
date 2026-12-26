@@ -4,8 +4,9 @@ import { AdminHeader } from "./admin/ui";
 import Matches from "./admin/Matches";
 import Tournaments from "./admin/Tournaments";
 import Users from "./admin/Users";
+import Leaderboard from "./admin/Leaderboard";
 
-type Tab = "matches" | "tournaments" | "users";
+type Tab = "matches" | "tournaments" | "users" | "board";
 
 export default function AdminApp() {
   const { user, signOut } = useAuth();
@@ -19,15 +20,17 @@ export default function AdminApp() {
         {tab === "matches" && <Matches />}
         {tab === "tournaments" && <Tournaments />}
         {tab === "users" && <Users />}
+        {tab === "board" && <Leaderboard />}
       </main>
 
       <nav className="fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-100 pb-safe">
-        <div className="max-w-[430px] mx-auto grid grid-cols-3">
+        <div className="max-w-[430px] mx-auto grid grid-cols-4">
           {(
             [
               ["matches", "الماتشات"],
               ["tournaments", "البطولات"],
               ["users", "المستخدمين"],
+              ["board", "الترتيب"],
             ] as [Tab, string][]
           ).map(([key, label]) => (
             <button

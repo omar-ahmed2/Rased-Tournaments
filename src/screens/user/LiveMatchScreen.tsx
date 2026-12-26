@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import App from "../../App";
 import { initialStats, type Player } from "../../types";
 import { apiPatch } from "../../lib/api";
@@ -21,6 +21,7 @@ function toPlayers(names: string[]): Player[] {
  */
 export default function LiveMatchScreen({ match, onExit }: { match: LiveMatch; onExit: () => void }) {
   const seededRef = useRef<string | null>(null);
+  const [ended, setEnded] = useState(false);
 
   // التهيئة لازم تحصل قبل ما App يقرأ الستيت بتاعه من التخزين.
   if (seededRef.current !== match.matchId) {
@@ -64,19 +65,24 @@ export default function LiveMatchScreen({ match, onExit }: { match: LiveMatch; o
               {match.teamA.name} × {match.teamB.name}
             </p>
           </div>
-          <span className="inline-flex items-center gap-1 h-6 px-2 rounded-lg bg-[#22C55E] text-[#052E16] text-[10px] font-black shrink-0">
-            ليف
+          <span
+            className={`inline-flex items-center gap-1 h-6 px-2 rounded-lg text-[10px] font-black shrink-0 ${
+              ended ? "bg-white/20 text-white" : "bg-[#22C55E] text-[#052E16]"
+            }`}
+          >
+            {ended ? "خلصت" : "ليف"}
           </span>
         </div>
       </div>
     ),
-    [match.matchId, match.tournamentName, match.pitch, match.teamA.name, match.teamB.name, onExit]
+    [match.matchId, match.tournamentName, match.pitch, match.teamA.name, match.teamB.name, onExit, ended]
   );
 
   return (
     <App
       topStrip={strip}
       onMatchEnded={(result) => {
+        setEnded(true);
         apiPatch("/api/matches", {
           matchId: match.matchId,
           status: "finished",

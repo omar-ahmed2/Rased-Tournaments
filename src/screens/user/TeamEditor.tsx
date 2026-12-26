@@ -88,7 +88,7 @@ export default function TeamEditor({
                   next[i] = { name: e.target.value };
                   setPlayers(next);
                 }}
-                className="flex-1 h-10 rounded-xl bg-white border border-slate-200 outline-none px-3 text-sm font-bold text-slate-800 text-right"
+                className="flex-1 min-w-0 h-10 rounded-xl bg-white border border-slate-200 outline-none px-3 text-sm font-bold text-slate-800 text-right"
                 placeholder="اسم اللاعب"
               />
               <button
@@ -113,7 +113,7 @@ export default function TeamEditor({
 
         <div className="mt-3 rounded-2xl bg-[#F0FDF4] border border-[#DCFCE7] p-3">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-extrabold text-[#15803D] bg-white rounded-lg px-2 py-1">{filled} / ٧</span>
+            <span className="text-[11px] font-extrabold text-[#15803D] bg-white rounded-lg px-2 py-1">{filled} من ٧ لاعيبة</span>
             <p className="text-[11px] font-bold text-slate-600">لازم ٥ لاعيبة على الأقل، وأقصى حاجة ٧</p>
           </div>
           <div className="h-1.5 rounded-full bg-[#DCFCE7] mt-2 overflow-hidden">
