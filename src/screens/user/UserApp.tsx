@@ -5,6 +5,7 @@ import Tournaments from "./Tournaments";
 import TournamentInside from "./TournamentInside";
 import TeamEditor from "./TeamEditor";
 import MatchSetup from "./MatchSetup";
+import LiveMatchScreen, { type LiveMatch } from "./LiveMatchScreen";
 
 export type Team = {
   id: string;
@@ -18,11 +19,21 @@ export type View =
   | { name: "list" }
   | { name: "tournament"; tournamentId: string }
   | { name: "team"; tournamentId: string; team: Team | null }
-  | { name: "setup"; tournamentId: string; tournamentName: string; pitches: string[]; myTeam: Team };
+  | { name: "setup"; tournamentId: string; tournamentName: string; pitches: string[]; myTeam: Team }
+  | { name: "live"; tournamentId: string; match: LiveMatch };
 
 export default function UserApp() {
   const { user, signOut } = useAuth();
   const [view, setView] = useState<View>({ name: "list" });
+
+  if (view.name === "live") {
+    return (
+      <LiveMatchScreen
+        match={view.match}
+        onExit={() => setView({ name: "tournament", tournamentId: view.tournamentId })}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F3F4F8] text-slate-900" dir="rtl">
@@ -58,6 +69,9 @@ export default function UserApp() {
             pitches={view.pitches}
             myTeam={view.myTeam}
             onBack={() => setView({ name: "tournament", tournamentId: view.tournamentId })}
+            onStarted={(match) =>
+              setView({ name: "live", tournamentId: view.tournamentId, match })
+            }
           />
         )}
       </main>

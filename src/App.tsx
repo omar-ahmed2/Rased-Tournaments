@@ -210,7 +210,20 @@ interface ToastNotice {
   text: string;
 }
 
-export default function App() {
+export type AppEmbedProps = {
+  /** شريط رفيع فوق شاشة الرصد: البطولة والملعب والفريقين. */
+  topStrip?: React.ReactNode;
+  /** يتنادى وقت إنهاء المباراة عشان النتيجة تتسجل في الباك اند. */
+  onMatchEnded?: (result: {
+    scoreA: number;
+    scoreB: number;
+    clockSeconds: number;
+    mvpName: string;
+    events: any[];
+  }) => void;
+};
+
+export default function App({ topStrip, onMatchEnded }: AppEmbedProps = {}) {
   const [teamNameA, setTeamNameA] = useState(
     () =>
       safeStorageGetString("kawera_team_name_a", "") ||
@@ -966,6 +979,14 @@ export default function App() {
       playersB.reduce((sum, p) => sum + p.stats.goals, 0) +
       playersA.reduce((sum, p) => sum + p.stats.own_goal, 0);
     const calculatedMvp = calculateMVP();
+
+    onMatchEnded?.({
+      scoreA,
+      scoreB,
+      clockSeconds: matchTime,
+      mvpName: calculatedMvp?.name ?? "",
+      events: events as any[],
+    });
 
     const newHistoryItem: MatchHistoryItem = {
       id: "match_" + Date.now(),
@@ -1857,6 +1878,8 @@ ${normalized.adviceB ? `**نقطة القوة:** ${normalized.adviceB.strength}\
           </div>
         </div>
       </header>
+
+      {topStrip}
 
       {/* Non-blocking Toast Banner */}
       <AnimatePresence>

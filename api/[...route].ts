@@ -630,6 +630,70 @@ async function handleMatches(req: any, res: any) {
     return res.status(200).json({ matches: rows, scope: isAdmin ? "all" : "own" });
   }
 
+  if (req.method === "PATCH") {
+    const body = readBody(req);
+    const matchId = String(body.matchId || "");
+    const status = String(body.status || "finished");
+    if (!matchId) return res.status(400).json({ error: "missing_match_id" });
+    if (status !== "finished") return res.status(400).json({ error: "bad_status" });
+
+    const own = await sqlOne<{ id: string }>(
+      "select id from matches where id = $1 and ($2::boolean or created_by = $3)",
+      [matchId, isAdmin, user.id]
+    );
+    if (!own) return res.status(403).json({ error: "not_your_match" });
+
+    const num = (v: any) => {
+      const n = parseInt(String(v ?? 0), 10);
+      return Number.isFinite(n) && n >= 0 ? n : 0;
+    };
+    const scoreA = num(body.scoreA);
+    const scoreB = num(body.scoreB);
+    const clockSeconds = num(body.clockSeconds);
+
+    const updated = await sqlOne(
+      `update matches
+          set status = 'finished', score_a = $2, score_b = $3, clock_seconds = $4, ended_at = now()
+        where id = $1
+        returning id, status, score_a, score_b, clock_seconds, ended_at`,
+      [matchId, scoreA, scoreB, clockSeconds]
+    );
+
+    const STAT_TO_TYPE: Record<string, string> = {
+      goals: "goal",
+      assists: "assist",
+      def_con: "defense",
+      normal_saves: "save",
+      penalty_saves: "penalty_save",
+      penalty_miss: "penalty_miss",
+      own_goal: "own_goal",
+      goal_cons: "conceded",
+    };
+    const rawEvents = Array.isArray(body.events) ? body.events.slice(0, 300) : [];
+    const rows: any[] = [];
+    for (const ev of rawEvents) {
+      const clock = String(ev?.timestamp || "").slice(0, 16);
+      const rawText = String(ev?.explanation || ev?.transcription || "").slice(0, 2000);
+      const updates = Array.isArray(ev?.updates) ? ev.updates : [];
+      for (const u of updates) {
+        const type = STAT_TO_TYPE[String(u?.stat || "")];
+        const side = u?.team === "B" ? "b" : "a";
+        if (!type || !Number(u?.change)) continue;
+        rows.push({ type, side, clock, rawText });
+      }
+      if (updates.length === 0 && rawText) rows.push({ type: "goal", side: "a", clock, rawText });
+    }
+    for (const row of rows.slice(0, 500)) {
+      await sql(
+        `insert into match_events (match_id, side, type, clock, raw_text, ai_status)
+         values ($1, $2, $3, $4, $5, 'recorded')`,
+        [matchId, row.side, row.type, row.clock || null, row.rawText || null]
+      );
+    }
+
+    return res.status(200).json({ match: updated, events: rows.length });
+  }
+
   return res.status(405).json({ error: "method_not_allowed" });
 }
 

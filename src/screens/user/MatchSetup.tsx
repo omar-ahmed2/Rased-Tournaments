@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { apiGet, apiPost } from "../../lib/api";
 import { Chip } from "../admin/ui";
 import type { Team } from "./UserApp";
+import type { LiveMatch } from "./LiveMatchScreen";
 
 export default function MatchSetup({
   tournamentId,
@@ -9,12 +10,14 @@ export default function MatchSetup({
   pitches,
   myTeam,
   onBack,
+  onStarted,
 }: {
   tournamentId: string;
   tournamentName: string;
   pitches: string[];
   myTeam: Team;
   onBack: () => void;
+  onStarted: (match: LiveMatch) => void;
 }) {
   const [teams, setTeams] = useState<Team[]>([]);
   const [mode, setMode] = useState<"existing" | "new">("existing");
@@ -24,7 +27,6 @@ export default function MatchSetup({
   const [pitch, setPitch] = useState<string>(pitches[0] ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [started, setStarted] = useState<string | null>(null);
 
   useEffect(() => {
     apiGet<{ teams: Team[] }>(`/api/teams?tournamentId=${tournamentId}`)
@@ -60,41 +62,29 @@ export default function MatchSetup({
         teamAId: myTeam.id,
         teamBId: opponentId,
       });
-      setStarted(match.match.id);
+      const opponent =
+        mode === "new"
+          ? {
+              name: newName.trim(),
+              players: newPlayers.filter((p) => p.trim()).map((p) => p.trim()),
+            }
+          : {
+              name: teams.find((t) => t.id === opponentId)?.name ?? "",
+              players: (teams.find((t) => t.id === opponentId)?.players ?? []).map((p) => p.name),
+            };
+      onStarted({
+        matchId: match.match.id,
+        tournamentName,
+        pitch,
+        teamA: { name: myTeam.name, players: myTeam.players.map((p) => p.name) },
+        teamB: opponent,
+      });
     } catch (e: any) {
       setError("مش قادر أبدأ الماتش دلوقتي. جرب تاني.");
     } finally {
       setBusy(false);
     }
   };
-
-  if (started) {
-    return (
-      <div className="space-y-4">
-        <div className="rounded-[28px] bg-[#052e16] p-5 text-white">
-          <Chip tone="green">ليف</Chip>
-          <p className="text-[11px] font-bold text-white/70 mt-3">
-            {tournamentName} · {pitch}
-          </p>
-          <h1 className="text-2xl font-extrabold mt-1">
-            {myTeam.name} × {mode === "new" ? newName : teams.find((t) => t.id === pickedTeam)?.name}
-          </h1>
-        </div>
-        <div className="bg-white rounded-3xl border border-slate-100 p-5 text-center">
-          <p className="text-sm font-extrabold text-slate-800">الماتش بدأ</p>
-          <p className="text-[11px] font-bold text-slate-500 mt-2 leading-relaxed">
-            شاشة الرصد بالميك بتتفتح هنا في الخطوة الجاية من نفس المرحلة.
-          </p>
-          <button
-            onClick={onBack}
-            className="mt-4 w-full h-12 rounded-xl bg-slate-100 text-slate-700 text-sm font-extrabold cursor-pointer"
-          >
-            رجوع للبطولة
-          </button>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-4">
