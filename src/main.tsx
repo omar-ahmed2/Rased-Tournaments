@@ -1,7 +1,7 @@
 import React, { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
-import App from './App.tsx';
+import Root from './Root.tsx';
 import './index.css';
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
@@ -101,7 +101,7 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, Er
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AppErrorBoundary>
-      <App />
+      <Root />
     </AppErrorBoundary>
   </StrictMode>,
 );
