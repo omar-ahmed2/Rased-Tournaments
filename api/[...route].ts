@@ -447,6 +447,6 @@ export default async function handler(req: any, res: any) {
     const msg = String(e?.message || e);
     if (msg.includes("duplicate key")) return res.status(409).json({ error: "duplicate" });
     console.error("[api]", path, msg);
-    return res.status(500).json({ error: "server_error" });
+    return res.status(500).json({ error: "server_error", path, detail: msg.slice(0, 300) });
   }
 }
