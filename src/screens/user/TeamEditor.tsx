@@ -69,7 +69,7 @@ export default function TeamEditor({
           value={name}
           onChange={(e) => setName(e.target.value)}
           className="w-full h-12 rounded-2xl bg-white border-2 border-[#16A34A] outline-none px-4 text-sm font-extrabold text-slate-900 text-right"
-          placeholder="شياطين الجزيرة"
+          placeholder="اسم فريقك"
         />
         <p className="text-[11px] font-bold text-slate-400 text-right mt-1.5">ده الاسم اللي هيظهر لكل الناس في البطولة</p>
 
