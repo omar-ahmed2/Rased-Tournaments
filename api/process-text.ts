@@ -561,18 +561,14 @@ export async function chatCompletion({
     throw new SovereignError("SOVEREIGN_API_KEY is not set", 401);
   }
 
-  let lastError: any = null;
-  // Whole-chain budget: a slow provider must not eat the user's patience. Each
-  // attempt gets a short slice, and a timeout moves straight to the next model
-  // instead of retrying the same slow model on every key.
-  const deadline = Date.now() + timeoutMs;
+  // Whole-chain budget: no attempt may eat the user's patience.
   const ATTEMPT_MS = 2500;
+  const HEDGE_MS = 700;
+  const deadline = Date.now() + timeoutMs;
+  const slice = () => Math.max(600, Math.min(ATTEMPT_MS, deadline - Date.now()));
 
-  for (const model of models) {
-  for (const apiKey of keys) {
-    const remaining = deadline - Date.now();
-    if (remaining < 600) break;
-    const attemptMs = Math.min(ATTEMPT_MS, remaining);
+  const attempt = async (model: string, apiKey: string): Promise<string> => {
+    const attemptMs = slice();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), attemptMs);
     try {
@@ -599,15 +595,10 @@ export async function chatCompletion({
 
       if (!response.ok) {
         markKeyCooldown(apiKey, response.status);
-        const err = new SovereignError(
+        throw new SovereignError(
           `SovereignEG HTTP ${response.status}: ${raw.slice(0, 240)}`,
           response.status
         );
-        lastError = err;
-        if (response.status === 401 || response.status === 402 || response.status === 429) {
-          continue;
-        }
-        break; // hard failure on this model: try the next model in the chain
       }
 
       let data: any;
@@ -618,27 +609,91 @@ export async function chatCompletion({
       }
 
       lastChatUsage = data?.usage || null;
-
       const content = extractContent(data?.choices?.[0]?.message?.content);
       if (!content) {
-        lastError = new SovereignError("SovereignEG returned an empty completion", 502);
-        continue;
+        throw new SovereignError("SovereignEG returned an empty completion", 502);
       }
       return content;
     } catch (err: any) {
       if (err?.name === "AbortError") {
-        lastError = new SovereignError(`SovereignEG timed out after ${attemptMs}ms`, 504);
-        break; // slow model: go straight to the next one in the chain
+        throw new SovereignError(`SovereignEG timed out after ${attemptMs}ms`, 504);
       }
-      lastError = err;
-      if (err instanceof SovereignError && (err.status === 401 || err.status === 402 || err.status === 429)) {
-        continue;
-      }
-      break; // hard failure on this model: try the next model in the chain
+      throw err;
     } finally {
       clearTimeout(timer);
     }
+  };
+
+  const primaryModel = models[0];
+  const secondaryModel = models[1];
+  const primaryKey = keys[0];
+
+  // Hedge: the primary runs alone. If it has not answered after HEDGE_MS, the
+  // second model goes out in parallel and the first answer wins. A slow or
+  // failing primary therefore costs the user nothing extra, and a fast primary
+  // never triggers the second call at all.
+  let hedgeTimer: any = null;
+  const primaryPromise = attempt(primaryModel, primaryKey);
+  const hedgePromise =
+    secondaryModel && !modelOverride
+      ? new Promise<string>((resolve, reject) => {
+          hedgeTimer = setTimeout(() => {
+            attempt(secondaryModel, primaryKey).then(resolve, reject);
+          }, HEDGE_MS);
+        })
+      : null;
+
+  const tried = new Set<string>([`${primaryModel}|${primaryKey}`]);
+  if (secondaryModel && hedgePromise) tried.add(`${secondaryModel}|${primaryKey}`);
+
+  let lastError: any = null;
+
+  try {
+    if (hedgePromise) {
+      const winner = await new Promise<string>((resolve, reject) => {
+        let pending = 2;
+        let settled = false;
+        const fail = (err: any) => {
+          pending -= 1;
+          if (!settled && pending === 0) {
+            settled = true;
+            reject(err);
+          }
+        };
+        primaryPromise.then(
+          (value) => {
+            if (settled) return;
+            settled = true;
+            if (hedgeTimer) clearTimeout(hedgeTimer);
+            resolve(value);
+          },
+          fail
+        );
+        hedgePromise.then((value) => {
+          if (settled) return;
+          settled = true;
+          resolve(value);
+        }, fail);
+      });
+      return winner;
+    }
+    return await primaryPromise;
+  } catch (err) {
+    lastError = err;
   }
+
+  // Everything above failed: sweep the remaining key/model pairs with what is
+  // left of the budget before giving up on this provider.
+  for (const model of models) {
+    for (const apiKey of keys) {
+      if (tried.has(`${model}|${apiKey}`)) continue;
+      if (deadline - Date.now() < 600) break;
+      try {
+        return await attempt(model, apiKey);
+      } catch (err: any) {
+        lastError = err;
+      }
+    }
   }
 
   throw lastError || new SovereignError("SovereignEG unavailable", 502);
