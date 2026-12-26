@@ -499,10 +499,118 @@ async function handleTournaments(req: any, res: any) {
   return res.status(405).json({ error: "method_not_allowed" });
 }
 
+async function handleTeams(req: any, res: any) {
+  const user = await requireUser(req, res);
+  if (!user) return;
+  const isAdmin = user.role === "admin";
+
+  const teamSelect = `select tm.id, tm.name, tm.owner_id, tm.tournament_id,
+              u.full_name as owner_name,
+              coalesce((select json_agg(json_build_object('id', p.id, 'name', p.name, 'rosterNumber', p.roster_number)
+                                        order by p.roster_number)
+                          from players p where p.team_id = tm.id), '[]'::json) as players
+         from teams tm join app_users u on u.id = tm.owner_id`;
+
+  const canSee = async (tournamentId: string) => {
+    if (isAdmin) return true;
+    const m = await sqlOne("select 1 as ok from memberships where user_id = $1 and tournament_id = $2", [
+      user.id,
+      tournamentId,
+    ]);
+    return !!m;
+  };
+
+  if (req.method === "GET") {
+    const tournamentId = String(req.query?.tournamentId || "");
+    if (!tournamentId) return res.status(400).json({ error: "missing_fields" });
+    if (!(await canSee(tournamentId))) return res.status(403).json({ error: "forbidden" });
+    const rows = await sql(`${teamSelect} where tm.tournament_id = $1 order by tm.created_at asc`, [tournamentId]);
+    return res.status(200).json({ teams: rows });
+  }
+
+  if (req.method === "POST") {
+    const body = readBody(req);
+    const tournamentId = String(body.tournamentId || "");
+    const name = String(body.name || "").trim();
+    const players = Array.isArray(body.players) ? body.players : [];
+    if (!tournamentId || !name) return res.status(400).json({ error: "missing_fields" });
+    if (!isAdmin && !(await canSee(tournamentId))) return res.status(403).json({ error: "forbidden" });
+    if (players.length < 5 || players.length > 7) return res.status(400).json({ error: "players_5_to_7" });
+
+    const team = await sqlOne<{ id: string }>(
+      `insert into teams (tournament_id, name, owner_id) values ($1, $2, $3) returning id`,
+      [tournamentId, name, user.id]
+    );
+    for (let i = 0; i < players.length; i++) {
+      const pl = players[i];
+      await sql(`insert into players (team_id, name, roster_number) values ($1, $2, $3)`, [
+        team!.id,
+        String(pl.name || "").trim(),
+        Number(pl.rosterNumber) || i + 1,
+      ]);
+    }
+    const row = await sqlOne(`${teamSelect} where tm.id = $1`, [team!.id]);
+    return res.status(201).json({ team: row });
+  }
+
+  if (req.method === "PATCH") {
+    const body = readBody(req);
+    const id = String(body.id || "");
+    if (!id) return res.status(400).json({ error: "missing_fields" });
+    const existing = await sqlOne<{ owner_id: string }>("select owner_id from teams where id = $1", [id]);
+    if (!existing) return res.status(404).json({ error: "not_found" });
+    if (!isAdmin && existing.owner_id !== user.id) return res.status(403).json({ error: "forbidden" });
+
+    if (body.name) await sql("update teams set name = $2 where id = $1", [id, String(body.name).trim()]);
+    if (Array.isArray(body.players)) {
+      const players = body.players;
+      if (players.length < 5 || players.length > 7) return res.status(400).json({ error: "players_5_to_7" });
+      await sql("delete from players where team_id = $1", [id]);
+      for (let i = 0; i < players.length; i++) {
+        const pl = players[i];
+        await sql(`insert into players (team_id, name, roster_number) values ($1, $2, $3)`, [
+          id,
+          String(pl.name || "").trim(),
+          Number(pl.rosterNumber) || i + 1,
+        ]);
+      }
+    }
+    const row = await sqlOne(`${teamSelect} where tm.id = $1`, [id]);
+    return res.status(200).json({ team: row });
+  }
+
+  return res.status(405).json({ error: "method_not_allowed" });
+}
+
 async function handleMatches(req: any, res: any) {
   const user = await requireUser(req, res);
   if (!user) return;
   const isAdmin = user.role === "admin";
+
+  if (req.method === "POST") {
+    const body = readBody(req);
+    const tournamentId = String(body.tournamentId || "");
+    const pitch = String(body.pitch || "").trim();
+    const teamAId = String(body.teamAId || "");
+    const teamBId = String(body.teamBId || "");
+    if (!tournamentId || !pitch || !teamAId || !teamBId) return res.status(400).json({ error: "missing_fields" });
+    if (teamAId === teamBId) return res.status(400).json({ error: "same_team" });
+
+    const mine = await sqlOne<{ id: string }>("select id from teams where id = $1 and owner_id = $2", [teamAId, user.id]);
+    if (!mine && !isAdmin) return res.status(403).json({ error: "team_a_must_be_yours" });
+    const member = await sqlOne("select 1 as ok from memberships where user_id = $1 and tournament_id = $2", [
+      user.id,
+      tournamentId,
+    ]);
+    if (!member && !isAdmin) return res.status(403).json({ error: "not_a_member" });
+
+    const created = await sqlOne(
+      `insert into matches (tournament_id, pitch, team_a_id, team_b_id, created_by, status)
+       values ($1, $2, $3, $4, $5, 'live') returning id, started_at`,
+      [tournamentId, pitch, teamAId, teamBId, user.id]
+    );
+    return res.status(201).json({ match: created });
+  }
 
   if (req.method === "GET") {
     const rows = await sql(
@@ -556,6 +664,7 @@ export default async function handler(req: any, res: any) {
     if (path === "users" || path === "admin/users") return await handleAdminUsers(req, res);
     if (path === "tournaments") return await handleTournaments(req, res);
     if (path === "matches") return await handleMatches(req, res);
+    if (path === "teams") return await handleTeams(req, res);
     return res.status(404).json({ error: "not_found", path });
   } catch (e: any) {
     const msg = String(e?.message || e);
