@@ -562,11 +562,19 @@ export async function chatCompletion({
   }
 
   let lastError: any = null;
+  // Whole-chain budget: a slow provider must not eat the user's patience. Each
+  // attempt gets a short slice, and a timeout moves straight to the next model
+  // instead of retrying the same slow model on every key.
+  const deadline = Date.now() + timeoutMs;
+  const ATTEMPT_MS = 2500;
 
   for (const model of models) {
   for (const apiKey of keys) {
+    const remaining = deadline - Date.now();
+    if (remaining < 600) break;
+    const attemptMs = Math.min(ATTEMPT_MS, remaining);
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = setTimeout(() => controller.abort(), attemptMs);
     try {
       const response = await fetch(`${baseUrl}/chat/completions`, {
         method: "POST",
@@ -619,8 +627,8 @@ export async function chatCompletion({
       return content;
     } catch (err: any) {
       if (err?.name === "AbortError") {
-        lastError = new SovereignError(`SovereignEG timed out after ${timeoutMs}ms`, 504);
-        continue;
+        lastError = new SovereignError(`SovereignEG timed out after ${attemptMs}ms`, 504);
+        break; // slow model: go straight to the next one in the chain
       }
       lastError = err;
       if (err instanceof SovereignError && (err.status === 401 || err.status === 402 || err.status === 429)) {
@@ -899,11 +907,11 @@ export async function handleProcessText(body: any): Promise<HandlerResult> {
   let provider: "ai" | "gemini" = "ai";
 
   try {
-    raw = await chatCompletion({ ...prompt, timeoutMs: 13000, model: benchModel || undefined });
+    raw = await chatCompletion({ ...prompt, timeoutMs: 6000, model: benchModel || undefined });
   } catch (err: any) {
     console.warn("[/api/process-text] SovereignEG unavailable, trying Gemini:", err?.message);
     try {
-      raw = await geminiChatCompletion({ ...prompt, timeoutMs: 10000 });
+      raw = await geminiChatCompletion({ ...prompt, timeoutMs: 6000 });
       provider = "gemini";
     } catch (err2: any) {
       const quota = [err, err2].some((e: any) => e?.status === 402 || e?.status === 429);
@@ -950,7 +958,7 @@ export async function handleProcessText(body: any): Promise<HandlerResult> {
   // There is no local parser behind it: an unrecorded sentence beats a guessed one.
   if (!hasEvents && !parsed.success && provider === "ai") {
     try {
-      const raw2 = await geminiChatCompletion({ ...prompt, timeoutMs: 10000 });
+      const raw2 = await geminiChatCompletion({ ...prompt, timeoutMs: 6000 });
       const parsed2 = normalizeEventsJson(cleanAndParseJson(raw2), finalTranscript);
       if (parsed2.events.length > 0) {
         const geminiJson = { ...parsed2, source: "gemini" };

@@ -581,6 +581,52 @@ async function handleTeams(req: any, res: any) {
   return res.status(405).json({ error: "method_not_allowed" });
 }
 
+// Read-only detail for one match: the match header plus every recorded event.
+// The admin gets this for any match; a player only for a match they created.
+// Nothing here writes, so opening a match can never record on someone else's game.
+async function handleMatchEvents(req: any, res: any) {
+  const user = await requireUser(req, res);
+  if (!user) return;
+  if (req.method !== "GET") return res.status(405).json({ error: "method_not_allowed" });
+
+  const url = String(req.url || "");
+  const qs = new URLSearchParams(url.split("?")[1] || "");
+  const matchId = String(qs.get("matchId") || "");
+  if (!matchId) return res.status(400).json({ error: "missing_match" });
+
+  const match = await sqlOne<any>(
+    `select m.id, m.status, m.score_a, m.score_b, m.clock_seconds,
+            m.created_by, m.started_at, m.ended_at,
+            t.name as tournament,
+            ta.name as team_a, tb.name as team_b,
+            u.username as responsible
+       from matches m
+       join tournaments t on t.id = m.tournament_id
+       join teams ta on ta.id = m.team_a_id
+       join teams tb on tb.id = m.team_b_id
+       left join app_users u on u.id = m.created_by
+      where m.id = $1`,
+    [matchId]
+  );
+  if (!match) return res.status(404).json({ error: "not_found" });
+  if (user.role !== "admin" && String(match.created_by) !== String(user.id)) {
+    return res.status(403).json({ error: "not_your_match" });
+  }
+
+  const events = await sql<any>(
+    `select e.id, e.side, e.type, e.clock, e.minute, e.raw_text, e.ai_status, e.created_at,
+            p.name as player_name
+       from match_events e
+       left join players p on p.id = e.player_id
+      where e.match_id = $1
+      order by e.created_at asc
+      limit 300`,
+    [matchId]
+  );
+
+  return res.status(200).json({ match, events });
+}
+
 async function handleMatches(req: any, res: any) {
   const user = await requireUser(req, res);
   if (!user) return;
@@ -870,6 +916,7 @@ export default async function handler(req: any, res: any) {
     if (path === "users" || path === "admin/users") return await handleAdminUsers(req, res);
     if (path === "tournaments") return await handleTournaments(req, res);
     if (path === "matches") return await handleMatches(req, res);
+    if (path === "match-events") return await handleMatchEvents(req, res);
     if (path === "teams") return await handleTeams(req, res);
     if (path === "leaderboard") return await handleLeaderboard(req, res);
     return res.status(404).json({ error: "not_found", path });
