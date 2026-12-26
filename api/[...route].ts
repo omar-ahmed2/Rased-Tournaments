@@ -614,7 +614,7 @@ async function handleMatches(req: any, res: any) {
 
   if (req.method === "GET") {
     const rows = await sql(
-      `select m.id, m.status, m.pitch, m.score_a, m.score_b, m.clock_seconds, m.started_at, m.ended_at,
+      `select m.id, m.tournament_id, m.status, m.pitch, m.score_a, m.score_b, m.clock_seconds, m.started_at, m.ended_at,
               t.name as tournament, ta.name as team_a, tb.name as team_b,
               u.id as responsible_id, u.full_name as responsible
          from matches m
