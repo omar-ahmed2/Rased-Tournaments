@@ -1,6 +1,8 @@
 import { randomBytes, scrypt as scryptCb, timingSafeEqual, createHash } from "node:crypto";
 import { promisify } from "node:util";
 
+// كل الـ API بتاع راصد في دالة واحدة (حد Hobby: ١٢ دالة كحد أقصى).
+
 // ===== helpers (self-contained: Vercel doesn't bundle relative imports here) =====
 type SqlRow = Record<string, any>;
 
@@ -276,23 +278,175 @@ create table if not exists match_events (
 create index if not exists match_events_match_idx on match_events (match_id, created_at);
 create index if not exists match_events_player_idx on match_events (player_id);`;
 
+const loginAttempts = new Map<string, { count: number; resetAt: number }>();
+
+function rateLimited(key: string): boolean {
+  const now = Date.now();
+  const rec = loginAttempts.get(key);
+  if (!rec || rec.resetAt < now) {
+    loginAttempts.set(key, { count: 1, resetAt: now + 10 * 60 * 1000 });
+    return false;
+  }
+  rec.count += 1;
+  return rec.count > 12;
+}
+
+async function handleLogin(req: any, res: any) {
+  const body = readBody(req);
+  const identifier = String(body.identifier || "").trim();
+  const password = String(body.password || "");
+  if (!identifier || !password) return res.status(400).json({ error: "missing_fields" });
+
+  const ip = String(req.headers?.["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
+  if (rateLimited(`${ip}:${identifier.toLowerCase()}`)) return res.status(429).json({ error: "too_many_attempts" });
+
+  const row = await sqlOne(
+    `select id, email, username, full_name, role, password_hash, must_change_password, disabled
+       from app_users where lower(email) = lower($1) or lower(username) = lower($1) limit 1`,
+    [identifier]
+  );
+  const ok = row ? await verifyPassword(password, row.password_hash) : false;
+  if (!row || !ok || row.disabled) return res.status(401).json({ error: "invalid_credentials" });
+
+  const token = await createSession(row.id);
+  setSessionCookie(res, token);
+  return res.status(200).json({
+    user: {
+      id: row.id,
+      email: row.email,
+      username: row.username,
+      fullName: row.full_name,
+      role: row.role,
+      mustChangePassword: !!row.must_change_password,
+    },
+  });
+}
+
+async function handleLogout(req: any, res: any) {
+  const token = parseCookies(req.headers?.cookie)[SESSION_COOKIE];
+  await destroySession(token || "");
+  clearSessionCookie(res);
+  return res.status(200).json({ ok: true });
+}
+
+async function handleMe(req: any, res: any) {
+  const user = await currentUser(req);
+  return res.status(200).json({ user });
+}
+
+async function handleAdminUsers(req: any, res: any) {
+  const admin = await requireAdmin(req, res);
+  if (!admin) return;
+
+  if (req.method === "GET") {
+    const rows = await sql(
+      `select id, email, username, full_name, role, disabled, must_change_password, created_at
+         from app_users order by created_at asc`
+    );
+    return res.status(200).json({ users: rows });
+  }
+
+  if (req.method === "POST") {
+    const body = readBody(req);
+    const email = String(body.email || "").trim().toLowerCase();
+    const fullName = String(body.fullName || "").trim();
+    const username = body.username ? String(body.username).trim().toLowerCase() : null;
+    const password = String(body.password || "");
+    const role = body.role === "admin" ? "admin" : "user";
+    if (!email || !fullName || password.length < 6) return res.status(400).json({ error: "missing_fields" });
+    const passwordHash = await hashPassword(password);
+    const created = await sqlOne(
+      `insert into app_users (email, username, full_name, role, password_hash, must_change_password)
+       values ($1, $2, $3, $4, $5, true)
+       returning id, email, username, full_name, role, disabled, must_change_password, created_at`,
+      [email, username, fullName, role, passwordHash]
+    );
+    return res.status(201).json({ user: created });
+  }
+
+  return res.status(405).json({ error: "method_not_allowed" });
+}
+
+async function handleTournaments(req: any, res: any) {
+  const user = await requireUser(req, res);
+  if (!user) return;
+
+  if (req.method === "GET") {
+    const rows =
+      user.role === "admin"
+        ? await sql(
+            `select t.id, t.name, t.status, t.pitches, t.created_at,
+                    (select count(*)::int from memberships m where m.tournament_id = t.id) as members
+               from tournaments t order by t.created_at desc`
+          )
+        : await sql(
+            `select t.id, t.name, t.status, t.pitches, t.created_at,
+                    (select count(*)::int from memberships m where m.tournament_id = t.id) as members
+               from tournaments t
+               join memberships m on m.tournament_id = t.id and m.user_id = $1
+              order by t.created_at desc`,
+            [user.id]
+          );
+    return res.status(200).json({ tournaments: rows, scope: user.role === "admin" ? "all" : "member" });
+  }
+
+  if (req.method === "POST") {
+    if (user.role !== "admin") return res.status(403).json({ error: "forbidden" });
+    const body = readBody(req);
+    const name = String(body.name || "").trim();
+    const pitches: string[] = Array.isArray(body.pitches)
+      ? body.pitches.map((p: any) => String(p).trim()).filter(Boolean)
+      : [];
+    const memberIds: string[] = Array.isArray(body.memberIds) ? body.memberIds.map(String) : [];
+    if (!name) return res.status(400).json({ error: "missing_fields" });
+
+    const t = await sqlOne(
+      `insert into tournaments (name, status, pitches, created_by) values ($1, 'active', $2, $3)
+       returning id, name, status, pitches`,
+      [name, pitches, user.id]
+    );
+    for (const uid of memberIds) {
+      await sql(`insert into memberships (user_id, tournament_id, added_by) values ($1, $2, $3) on conflict do nothing`, [
+        uid,
+        t!.id,
+        user.id,
+      ]);
+    }
+    return res.status(201).json({ tournament: t });
+  }
+
+  return res.status(405).json({ error: "method_not_allowed" });
+}
+
+async function handleSetup(req: any, res: any) {
+  await sql(SCHEMA);
+  const count = await sqlOne<{ n: number }>("select count(*)::int as n from app_users");
+  if (count && count.n > 0) return res.status(409).json({ ok: true, already_initialized: true, users: count.n });
+  const admin = await sqlOne(
+    "insert into app_users (email, username, full_name, role, password_hash, must_change_password) values ($1,$2,$3,'admin',$4,false) on conflict (email) do nothing returning id",
+    [ADMIN_EMAIL, ADMIN_USERNAME, ADMIN_NAME, ADMIN_PASSWORD_HASH]
+  );
+  const after = await sqlOne<{ n: number }>("select count(*)::int as n from app_users");
+  return res.status(200).json({ ok: true, admin_created: !!admin, users: after?.n ?? null });
+}
+
 export default async function handler(req: any, res: any) {
   noStore(res);
-  if (req.method !== "POST" && req.method !== "GET") return res.status(405).json({ error: "method_not_allowed" });
+  const url = String(req.url || "");
+  const path = url.split("?")[0].replace(/^\/api\/?/, "").replace(/\/+$/, "").toLowerCase();
+
   try {
-    await sql(SCHEMA);
-    const count = await sqlOne<{ n: number }>("select count(*)::int as n from app_users");
-    if (count && count.n > 0) {
-      return res.status(409).json({ ok: true, already_initialized: true, users: count.n });
-    }
-    const admin = await sqlOne(
-      "insert into app_users (email, username, full_name, role, password_hash, must_change_password) values ($1,$2,$3,'admin',$4,false) on conflict (email) do nothing returning id",
-      [ADMIN_EMAIL, ADMIN_USERNAME, ADMIN_NAME, ADMIN_PASSWORD_HASH]
-    );
-    const after = await sqlOne<{ n: number }>("select count(*)::int as n from app_users");
-    return res.status(200).json({ ok: true, admin_created: !!admin, users: after?.n ?? null });
+    if (path === "setup") return await handleSetup(req, res);
+    if (path === "auth/login" && req.method === "POST") return await handleLogin(req, res);
+    if (path === "auth/logout" && req.method === "POST") return await handleLogout(req, res);
+    if (path === "auth/me") return await handleMe(req, res);
+    if (path === "admin/users") return await handleAdminUsers(req, res);
+    if (path === "tournaments") return await handleTournaments(req, res);
+    return res.status(404).json({ error: "not_found", path });
   } catch (e: any) {
-    console.error("[setup]", e?.message || e);
-    return res.status(500).json({ error: "server_error", detail: String(e?.message || e).slice(0, 200) });
+    const msg = String(e?.message || e);
+    if (msg.includes("duplicate key")) return res.status(409).json({ error: "duplicate" });
+    console.error("[api]", path, msg);
+    return res.status(500).json({ error: "server_error" });
   }
 }
