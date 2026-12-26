@@ -28,7 +28,7 @@ export default function LoginScreen() {
   return (
     <div className="min-h-screen bg-[#F3F4F8] text-slate-900" dir="rtl">
       <header className="sticky top-0 z-20 bg-white border-b border-slate-100">
-        <div className="max-w-[430px] lg:max-w-[1040px] mx-auto h-16 px-4 flex items-center justify-between">
+        <div className="max-w-[430px] md:max-w-[620px] lg:max-w-[1040px] mx-auto h-16 px-4 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <img
               src="/rased-icon.webp"
@@ -43,7 +43,7 @@ export default function LoginScreen() {
         </div>
       </header>
 
-      <main className="max-w-[430px] lg:max-w-[1040px] mx-auto px-4 pb-10 lg:grid lg:grid-cols-2 lg:gap-8 lg:items-start lg:pt-8">
+      <main className="max-w-[430px] md:max-w-[620px] lg:max-w-[1040px] mx-auto px-4 pb-10 lg:grid lg:grid-cols-2 lg:gap-8 lg:items-start lg:pt-8">
         <div className="relative mt-4 rounded-[28px] overflow-hidden h-[248px] lg:h-[520px] lg:mt-0">
           <img src={heroStadium} alt="" className="absolute inset-0 w-full h-full object-cover" />
           <div className="absolute inset-0 bg-[#052e16]/55" />

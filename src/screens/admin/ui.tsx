@@ -4,7 +4,7 @@ import heroStadium from "../../assets/images/hero_stadium_backdrop_1795332107477
 export function AdminHeader({ label, onLogout }: { label: string; onLogout: () => void }) {
   return (
     <header className="sticky top-0 z-20 bg-white border-b border-slate-100">
-      <div className="max-w-[430px] lg:max-w-[1240px] mx-auto h-16 px-4 flex items-center justify-between">
+      <div className="max-w-[430px] md:max-w-[720px] lg:max-w-[1240px] mx-auto h-16 px-4 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <img src="/rased-icon.webp" alt="راصد" className="w-11 h-11 rounded-2xl object-cover" />
           <span className="text-2xl font-extrabold tracking-tight">راصد</span>

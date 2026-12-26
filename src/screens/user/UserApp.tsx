@@ -38,7 +38,7 @@ export default function UserApp() {
   return (
     <div className="min-h-screen bg-[#F3F4F8] text-slate-900" dir="rtl">
       <AdminHeader label={user?.fullName ?? ""} onLogout={signOut} />
-      <main className="max-w-[430px] mx-auto px-4 py-4 lg:max-w-[900px]">
+      <main className="max-w-[430px] md:max-w-[720px] mx-auto px-4 py-4 lg:max-w-[900px]">
         {view.name === "list" && (
           <Tournaments
             onOpen={(id) => setView({ name: "tournament", tournamentId: id })}

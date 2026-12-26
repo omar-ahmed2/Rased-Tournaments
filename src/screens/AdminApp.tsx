@@ -39,7 +39,7 @@ export default function AdminApp() {
           ))}
         </nav>
 
-        <main className="max-w-[430px] mx-auto px-4 py-4 lg:max-w-none lg:flex-1 lg:px-0 lg:py-0 lg:min-w-0">
+        <main className="max-w-[430px] md:max-w-[720px] mx-auto px-4 py-4 lg:max-w-none lg:flex-1 lg:px-0 lg:py-0 lg:min-w-0">
           {tab === "matches" && <Matches />}
           {tab === "tournaments" && <Tournaments />}
           {tab === "users" && <Users />}
@@ -48,7 +48,7 @@ export default function AdminApp() {
       </div>
 
       <nav className="fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-100 pb-safe lg:hidden">
-        <div className="max-w-[430px] mx-auto grid grid-cols-4">
+        <div className="max-w-[430px] md:max-w-[720px] mx-auto grid grid-cols-4">
           {(
             [
               ["matches", "الماتشات"],
